@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { rerunAssessment, type AssessmentListItem, type CenterSession } from './admin-api'
 import { initialRerunState, rerunStateReducer } from './rerun-state'
 
@@ -9,6 +9,7 @@ export function AssessmentRerunButton({ item, session, updateSession, onQueued }
   onQueued: () => void
 }) {
   const [{ confirming, busy, error, rebuildWordAlignment }, dispatch] = useReducer(rerunStateReducer, initialRerunState)
+  const [passageVersion, setPassageVersion] = useState('')
   const inFlight = useRef(false)
   const mounted = useRef(true)
 
@@ -24,9 +25,13 @@ export function AssessmentRerunButton({ item, session, updateSession, onQueued }
     inFlight.current = true
     dispatch({ type: 'start' })
     try {
-      await rerunAssessment(item.id, session, updateSession, { rebuild_word_alignment: rebuildWordAlignment })
+      await rerunAssessment(item.id, session, updateSession, {
+        rebuild_word_alignment: rebuildWordAlignment,
+        passage_version: passageVersion.trim() || undefined,
+      })
       if (mounted.current) {
         dispatch({ type: 'queued' })
+        setPassageVersion('')
         onQueued()
       }
     } catch (cause) {
@@ -37,23 +42,33 @@ export function AssessmentRerunButton({ item, session, updateSession, onQueued }
   }
 
   return <div className="admin-rerun-action">
-    {confirming ? <RerunConfirmation busy={busy} rebuildWordAlignment={rebuildWordAlignment}
+    {confirming ? <RerunConfirmation busy={busy} passageVersion={passageVersion} onPassageVersionChange={setPassageVersion} rebuildWordAlignment={rebuildWordAlignment}
       onRebuildChange={value => dispatch({ type: 'set-rebuild', value })}
-      onConfirm={() => void rerun()} onCancel={() => dispatch({ type: 'cancel' })}
+      onConfirm={() => void rerun()} onCancel={() => { setPassageVersion(''); dispatch({ type: 'cancel' }) }}
     /> : <button className="admin-rerun-trigger" type="button" aria-label={`Rerun assessment for ${item.learner_reference}`} onClick={() => dispatch({ type: 'confirm' })}>Rerun assessment</button>}
     {error ? <p className="admin-form-error" role="alert">{error}</p> : null}
   </div>
 }
 
-export function RerunConfirmation({ busy, onConfirm, onCancel }: {
+export function RerunConfirmation({ busy, passageVersion, onPassageVersionChange, onConfirm, onCancel }: {
   busy: boolean
+  passageVersion: string
+  onPassageVersionChange: (value: string) => void
   rebuildWordAlignment: boolean
   onRebuildChange: (value: boolean) => void
   onConfirm: () => void
   onCancel: () => void
 }) {
   return <div className="admin-rerun-confirm">
-    <p>Recalculate scoring using the saved Azure results? This replaces the report without calling Azure again.</p>
+    <p>This replaces the report after recalculating scores from saved Azure results, compatible cached recovery responses, and expert reviews. When verified recording audio and Azure are available, eligible examples that remain unresolved in the combined assessment may trigger short reference-text requests. Recovery reuses the primary alignment and targets only unresolved combined examples.</p>
+    <label className="admin-rerun-version">
+      <span>Immutable passage version (optional)</span>
+      <input type="text" value={passageVersion} disabled={busy} maxLength={128}
+        aria-label="Immutable passage version"
+        placeholder="Keep the assessment’s current version"
+        onChange={event => onPassageVersionChange(event.currentTarget.value)} />
+    </label>
+    <p className="admin-rerun-warning">Enter a version to explicitly rescore against it. A changed version is accepted only when saved transcripts, reference word identities, and timing remain compatible.</p>
     {/* <label className="admin-rerun-option">
       <input type="checkbox" checked={rebuildWordAlignment} disabled={busy} onChange={event => onRebuildChange(event.currentTarget.checked)} />
       Rebuild word alignment

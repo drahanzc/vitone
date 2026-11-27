@@ -1,4 +1,4 @@
-import { apiUrl, type components, type paths } from '../api'
+import { apiUrl, type components } from '../api'
 
 const SESSION_KEY = 'vitone:center-session'
 const REFRESH_BEFORE_EXPIRY_MS = 45_000
@@ -16,6 +16,8 @@ export type AssessmentListItem = components['schemas']['AssessmentListItem']
 export type AssessmentPage = components['schemas']['AssessmentPage']
 export type CreateLinkRequest = components['schemas']['CreateLinkRequest']
 export type AssessmentResultDetails = components['schemas']['AssessmentResultDetails']
+export type RecoveryPreflightTarget = components['schemas']['RecoveryPreflightTarget']
+export type RecoveryPreflightReport = components['schemas']['RecoveryPreflightReport']
 export type AssessmentReport = components['schemas']['AssessmentReport']
 export type ReportShareLink = components['schemas']['ReportShareLink']
 export type ReportShareState = components['schemas']['ReportShareState']
@@ -204,6 +206,23 @@ export async function getCenterReportPdf(
   return response.blob()
 }
 
+/** Loads one saved recovery clip through the authenticated owner endpoint. */
+export async function getRecoveryAudio(
+  assessmentId: string,
+  requestKey: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await centerFetch(
+    `/assessments/${encodeURIComponent(assessmentId)}/results/recovery-audio/${encodeURIComponent(requestKey)}`,
+    session,
+    onSessionChange,
+    { headers: { Accept: 'audio/wav' }, cache: 'no-store', signal },
+  )
+  return response.blob()
+}
+
 export function getAssessmentReportShare(
   assessmentId: string,
   session: CenterSession,
@@ -248,17 +267,59 @@ export function getAssessmentResultDetails(
   assessmentId: string,
   session: CenterSession,
   onSessionChange: (session: CenterSession | null) => void,
-  options: { readingIndex?: number; cursor?: string; includeUncertainties?: boolean; signal?: AbortSignal } = {},
+  options: { readingIndex?: number; cursor?: string; includeUncertainties?: boolean; includeAzureWordResponses?: boolean; signal?: AbortSignal } = {},
 ): Promise<AssessmentResultDetails> {
   const query = new URLSearchParams({ limit: '50' })
   if (options.readingIndex !== undefined) query.set('reading_index', String(options.readingIndex))
   if (options.cursor) query.set('cursor', options.cursor)
   if (options.includeUncertainties) query.set('include_uncertainties', 'true')
+  if (options.includeAzureWordResponses) query.set('include_azure_word_responses', 'true')
   return centerRequest(`/assessments/${encodeURIComponent(assessmentId)}/results?${query.toString()}`, session, onSessionChange, {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
     signal: options.signal,
   })
+}
+
+/** Checks saved clip context bounds without requesting or replaying audio. */
+export function getRecoveryPreflight(
+  assessmentId: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  options: { readingIndex?: number; signal?: AbortSignal } = {},
+): Promise<RecoveryPreflightReport> {
+  const query = new URLSearchParams()
+  if (options.readingIndex !== undefined) query.set('reading_index', String(options.readingIndex))
+  const queryString = query.toString()
+  const suffix = queryString ? `?${queryString}` : ''
+  return centerRequest(
+    `/assessments/${encodeURIComponent(assessmentId)}/results/recovery-preflight${suffix}`,
+    session,
+    onSessionChange,
+    { headers: { Accept: 'application/json' }, cache: 'no-store', signal: options.signal },
+  )
+}
+
+/** Loads an authorized source clip for one target in the current saved report. */
+export async function getRecoveryPreview(
+  assessmentId: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  options: { readingIndex: number; itemId: number; targetOccurrenceId: string; reportGeneratedAt: string; signal?: AbortSignal },
+): Promise<Blob> {
+  const query = new URLSearchParams({
+    reading_index: String(options.readingIndex),
+    item_id: String(options.itemId),
+    target_occurrence_id: options.targetOccurrenceId,
+    report_generated_at: options.reportGeneratedAt,
+  })
+  const response = await centerFetch(
+    `/assessments/${encodeURIComponent(assessmentId)}/results/recovery-preview?${query.toString()}`,
+    session,
+    onSessionChange,
+    { headers: { Accept: 'audio/wav' }, cache: 'no-store', signal: options.signal },
+  )
+  return response.blob()
 }
 
 export async function revokeCenterSession(
@@ -322,10 +383,14 @@ export function rerunAssessment(
   assessmentId: string,
   session: CenterSession,
   onSessionChange: (session: CenterSession | null) => void,
-  options: NonNullable<paths['assessments/{id}/rerun']['post']['parameters']['query']> = {},
+  options: { rebuild_word_alignment?: boolean; passage_version?: string } = {},
 ): Promise<components['schemas']['Assessment']> {
-  const query = options.rebuild_word_alignment ? '?rebuild_word_alignment=true' : ''
-  return centerRequest(`/assessments/${encodeURIComponent(assessmentId)}/rerun${query}`, session, onSessionChange, {
+  const query = new URLSearchParams()
+  if (options.rebuild_word_alignment) query.set('rebuild_word_alignment', 'true')
+  if (options.passage_version) query.set('passage_version', options.passage_version)
+  const encodedQuery = query.toString()
+  const suffix = encodedQuery ? `?${encodedQuery}` : ''
+  return centerRequest(`/assessments/${encodeURIComponent(assessmentId)}/rerun${suffix}`, session, onSessionChange, {
     method: 'POST',
   })
 }

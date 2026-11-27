@@ -68,4 +68,29 @@ describe('learner report assessment basis', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
     expect(html).not.toContain('<script>')
   })
+
+  test('shows saved checklist coverage and blockers when evidence is incomplete', () => {
+    const html = renderToStaticMarkup(<ReportItemCard item={item({
+      status: 'UNSCORED',
+      band: null,
+      unscored_reason: 'EVIDENCE_INCOMPLETE',
+      evidence_coverage: { expected: 4, applicable: 3, correct: 1, error: 1, unresolved: 1, not_applicable: 1, coverage: 2 / 3 },
+      checklist_examples: [{
+        example_id: 'did-first',
+        reading_number: 2,
+        human_line_number: 18,
+        source_text: 'did',
+        scope: 'OCCURRENCE',
+        status: 'UNRESOLVED',
+        target_occurrence_ids: ['word-192'],
+        reason: 'missing_finding',
+      }],
+    })} />)
+
+    expect(html).toContain('Insufficient evidence')
+    expect(html).toContain('2 of 3 applicable examples resolved')
+    expect(html).toContain('Reading 2 · Workbook line 18')
+    expect(html).toContain('did')
+    expect(html).toContain('word-192')
+  })
 })

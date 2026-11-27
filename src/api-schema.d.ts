@@ -68,6 +68,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assessments/{id}/results/recovery-audio/{request_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_center_recovery_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessments/{id}/results/recovery-preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_center_recovery_preflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessments/{id}/results/recovery-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_center_recovery_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -294,7 +342,14 @@ export interface paths {
          *     and preserves valid saved pitch tracks from the same reading. Synthetic
          *     responses or mismatched response provenance cannot reuse acoustic evidence.
          *     Missing pitch is not recovered. Both modes regenerate findings, coverage and
-         *     the report. This job never calls Azure and works without Azure credentials.
+         *     the report. Passing passage_version explicitly requests scoring against that
+         *     immutable version; changed versions are accepted only when every saved
+         *     transcript, reference word identity and clip-relative timing remains
+         *     compatible. Checklist reports apply accepted saved recovery captures and
+         *     expert reviews before combining corresponding examples across readings.
+         *     When Azure and verified original audio are available, eligible unresolved
+         *     combined examples may trigger bounded short-clip reference-text requests.
+         *     Recovery can use the saved primary alignment without rebuilding it.
          */
         post: operations["rerun_linked_assessment"];
         delete?: never;
@@ -547,6 +602,10 @@ export interface components {
             reason_code?: string | null;
             /** @description An error can exist even when other missing evidence left the item unscored. */
             scored_in_report: boolean;
+            /** @description Supplemental feedback is excluded from primary checklist grades. */
+            supplementary?: boolean;
+            /** @description Static label for findings outside the approved primary checklist scope. */
+            supplementary_label?: string | null;
             target_occurrence_id: string;
         };
         AssessmentLinkPage: {
@@ -613,7 +672,18 @@ export interface components {
             next_cursor?: string | null;
             /** @description All scored checks below Perfect, including incidence-based checks. */
             non_perfect_items: components["schemas"]["NonPerfectScoredItem"][];
+            paired_checklist?: components["schemas"]["ReportPairedChecklist"] | null;
             readings: components["schemas"]["ResultReadingDetails"][];
+            /**
+             * @description Saved Azure clip recovery decisions for the report on the first page
+             *     when uncertainties were requested. Filtered by reading when selected.
+             */
+            recovery_decisions?: components["schemas"]["RecoveryReplayDecision"][];
+            /**
+             * @description Clip attempts for this report's readings awaiting a saved replay
+             *     decision. Included on the first page when uncertainties are requested.
+             */
+            recovery_progress?: components["schemas"]["RecoveryRequestProgress"][];
             report_generated_at: string;
             /** @description Populated only with include_uncertainties=true; shares the page limit/cursor with errors. */
             uncertainties: components["schemas"]["AssessmentUncertaintyDetail"][];
@@ -634,6 +704,20 @@ export interface components {
             expires_in: number;
             is_new_account: boolean;
             refresh_token: string;
+        };
+        /** @description One saved Azure Words[] object with its report-pinned alignment provenance. */
+        AzureWordResponse: {
+            /** @description MATCHED is exact; AMBIGUOUS and SUBSTITUTED entries are only candidates. */
+            alignment_status: string;
+            /**
+             * Format: int32
+             * @description Zero-based index in the flattened Azure Words[] sequence.
+             */
+            observed_word_index: number;
+            /** @description Raw saved Azure word object, including its nested Phonemes and assessment data. */
+            response: {
+                [key: string]: unknown;
+            };
         };
         BTreeMap: {
             [key: string]: string[];
@@ -744,6 +828,40 @@ export interface components {
             item_id: number;
             item_label: string;
         };
+        /** @description A reviewer-independent checklist row in the immutable scoring scope. */
+        PassageChecklistExample: {
+            /**
+             * Format: int32
+             * @description Human Copy line; absent for whole-reading scope.
+             */
+            human_line_number?: number | null;
+            /** @description Joins to the corresponding [`PassageScoringExample::id`] when targets exist. */
+            id: string;
+            /** Format: int32 */
+            item_id: number;
+            mapping: components["schemas"]["PassageChecklistMapping"];
+            scope: components["schemas"]["PassageChecklistScope"];
+            /** @description Source checklist example text, excluding any reviewer correctness labels. */
+            source_text: string;
+        };
+        /** @description Whether a checklist row is mapped, unresolved, or explicitly excluded. */
+        PassageChecklistMapping: {
+            /** @enum {string} */
+            status: "resolved";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            status: "unresolved";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            status: "not_applicable";
+        };
+        /**
+         * @description How one checklist row defines its reading scope.
+         * @enum {string}
+         */
+        PassageChecklistScope: "occurrence" | "grouped" | "whole_reading";
         PassageChoice: {
             /**
              * @description Optional learner-facing context for this passage version.
@@ -776,6 +894,12 @@ export interface components {
              * @example check-items.csv
              */
             check_item: string;
+            /**
+             * Format: binary
+             * @description Optional learner-independent scoring checklist CSV with occurrence mappings.
+             * @example checklist.csv
+             */
+            checklist?: string | null;
             /**
              * @description Optional learner-facing context stored with this passage version.
              * @example The passage describes a cousin adjusting to life in a new city.
@@ -879,6 +1003,10 @@ export interface components {
             reference: string;
             /** Format: int32 */
             schema_version: number;
+            /** @description Checklist identities and occurrence mappings for scoring examples. */
+            scoring_checklist?: components["schemas"]["PassageChecklistExample"][] | null;
+            /** @description Versioned learner-independent checklist policy attached to this package. */
+            scoring_policy_version?: string | null;
             sentence_tags_sha256: string;
             source_resolutions?: string[];
             source_version: string;
@@ -1011,16 +1139,115 @@ export interface components {
             text: string;
             title: string;
         };
+        /** @description The saved judgment used for scoring and the conflicting judgment from a clip. */
+        RecoveryConflictComparison: {
+            clip_outcome: components["schemas"]["RecoveryReviewOutcome"];
+            original_outcome: components["schemas"]["RecoveryReviewOutcome"];
+        };
+        /** @description Context-only recovery preflight for the current immutable assessment report. */
+        RecoveryPreflightReport: {
+            report_generated_at: string;
+            targets: components["schemas"]["RecoveryPreflightTarget"][];
+        };
+        /**
+         * @description State of a saved target in a provider-free context preflight.
+         * @enum {string}
+         */
+        RecoveryPreflightState: "not_attempted" | "ineligible" | "unavailable";
+        /** @description One unresolved saved report target and its context-planning result. */
+        RecoveryPreflightTarget: {
+            /** Format: int32 */
+            item_id: number;
+            original_blocker: string;
+            /** Format: int32 */
+            reading_number: number;
+            reason: string;
+            source_text: string;
+            state: components["schemas"]["RecoveryPreflightState"];
+            target_occurrence_id: string;
+        };
+        /**
+         * @description Per-target replay decision. A missing target means provenance failed before
+         *     the saved request could be mapped to one authorized current target set.
+         */
+        RecoveryReplayDecision: {
+            artifact_sha256?: string | null;
+            audio_timing?: components["schemas"]["RecoveryWordTiming"] | null;
+            conflict?: components["schemas"]["RecoveryConflictComparison"] | null;
+            /** Format: int32 */
+            item_id?: number | null;
+            /** @description The original finding that prompted clip recovery, when target-specific. */
+            original_blocker?: string | null;
+            /** Format: int32 */
+            reading_number: number;
+            /** Format: uuid */
+            reading_result_id: string;
+            reason: string;
+            request_key?: string | null;
+            state: components["schemas"]["RecoveryReplayState"];
+            target_occurrence_id?: string | null;
+        };
+        /**
+         * @description Stable UI-facing state for one persisted recovery attempt.
+         * @enum {string}
+         */
+        RecoveryReplayState: "recovered" | "inconclusive" | "previously_resolved" | "ineligible" | "rejected" | "duplicate" | "review_conflict";
+        /** @description Non-sensitive status and target metadata for one recovery request. */
+        RecoveryRequestProgress: {
+            /** Format: int32 */
+            reading_number: number;
+            /** Format: uuid */
+            reading_result_id: string;
+            request_key: string;
+            state: components["schemas"]["RecoveryRequestProgressState"];
+            targets: components["schemas"]["RecoveryRequestProgressTarget"][];
+        };
+        /**
+         * @description State of one durable recovery request as visible to a report owner.
+         * @enum {string}
+         */
+        RecoveryRequestProgressState: "running" | "interrupted" | "failed" | "captured" | "ready_to_rescore";
+        /** @description A target attached to the exact recovery clip in its authenticated plan. */
+        RecoveryRequestProgressTarget: {
+            /** Format: int32 */
+            item_id: number;
+            original_blocker: string;
+            source_text: string;
+            target_occurrence_id: string;
+        };
+        /**
+         * @description A pronunciation judgment that can disagree with another resolved judgment.
+         * @enum {string}
+         */
+        RecoveryReviewOutcome: "CORRECT" | "ERROR";
+        /** @description Timing for one matched word, mapped from the recovered clip to its source. */
+        RecoveryWordTiming: {
+            /** @description The Azure word interval relative to the recovered clip. */
+            clip_window_100ns: number[];
+            /** @description The same interval relative to the normalized reading. */
+            reading_window_100ns: number[];
+            reference_word_id: string;
+            /** @description The same interval relative to the original source recording. */
+            source_window_100ns: number[];
+        };
         RefreshRequest: {
             refresh_token: string;
         };
         RenameCenterRequest: {
             name: string;
         };
+        /** @description Accepted recovery or review provenance attached to an effective finding. */
+        ReportAcceptedProvenance: {
+            artifact_sha256?: string | null;
+            /** Format: uuid */
+            review_id?: string | null;
+            source: components["schemas"]["ReportEvidenceSource"];
+        };
         /** @description An area-level band, pooled from its scored percentage checks. */
         ReportArea: {
             area: components["schemas"]["ReportAreaKind"];
             band?: components["schemas"]["ScoreBand"] | null;
+            evidence_incomplete?: boolean | null;
         };
         /**
          * @description Stable presentation areas for the pronunciation report.
@@ -1032,11 +1259,29 @@ export interface components {
          * @enum {string}
          */
         ReportAssessmentBasis: "LOWER_CONFIDENCE_LINKING_BREAK_PROXY" | "PROVISIONAL_SENTENCE_STRESS";
+        /** @description The result for one checklist example in one required reading. */
+        ReportChecklistResult: {
+            example_id: string;
+            /** Format: int32 */
+            human_line_number?: number | null;
+            /** Format: int32 */
+            reading_number: number;
+            reason?: string | null;
+            scope: components["schemas"]["ReportChecklistScope"];
+            source_text: string;
+            status: components["schemas"]["ReportChecklistStatus"];
+            target_occurrence_ids: string[];
+        };
+        /** @enum {string} */
+        ReportChecklistScope: "OCCURRENCE" | "GROUPED" | "WHOLE_READING";
+        /** @enum {string} */
+        ReportChecklistStatus: "CORRECT" | "ERROR" | "UNRESOLVED" | "NOT_APPLICABLE";
         /** @description Versioned, provenance-bound report content with one row per rubric item. */
         ReportContent: {
             /** @description Absent on historical snapshots created before area aggregation. */
             areas?: components["schemas"]["ReportArea"][] | null;
             items: components["schemas"]["ReportItem"][];
+            paired_checklist?: components["schemas"]["ReportPairedChecklist"] | null;
             passage_content_hash: string;
             passage_id: string;
             passage_version: string;
@@ -1045,7 +1290,33 @@ export interface components {
             /** Format: int32 */
             required_readings: number;
             rule_set_version: string;
+            scoring_policy_version?: string | null;
         };
+        /** @description Evidence coverage over the expected checklist examples across readings. */
+        ReportEvidenceCoverage: {
+            /** Format: int32 */
+            applicable: number;
+            /** Format: int32 */
+            correct: number;
+            /**
+             * Format: double
+             * @description Share of applicable examples with a confirmed result.
+             */
+            coverage?: number | null;
+            /** Format: int32 */
+            error: number;
+            /** Format: int32 */
+            expected: number;
+            /** Format: int32 */
+            not_applicable: number;
+            /** Format: int32 */
+            unresolved: number;
+        };
+        /**
+         * @description Evidence source accepted into a report's effective result.
+         * @enum {string}
+         */
+        ReportEvidenceSource: "SECONDARY_AZURE_RECOVERY" | "EXPERT_REVIEW";
         /**
          * @description One flat row for an item from MIN_SCORING_ITEM_ID through MAX_SCORING_ITEM_ID.
          *     Item 55 requires complete coverage of every required reading before an
@@ -1059,6 +1330,8 @@ export interface components {
              *     Historical snapshots may omit these even when evidence was incomplete.
              */
             blocking_targets?: components["schemas"]["ReportTargetBlocker"][];
+            checklist_examples?: components["schemas"]["ReportChecklistResult"][] | null;
+            evidence_coverage?: components["schemas"]["ReportEvidenceCoverage"] | null;
             /** @example 65 */
             item_id: number;
             status: components["schemas"]["ReportItemStatus"];
@@ -1066,13 +1339,85 @@ export interface components {
         };
         /** @enum {string} */
         ReportItemStatus: "SCORED" | "UNSCORED";
+        /** @description Paired checklist outcomes and per-recording calibration for checklist v2. */
+        ReportPairedChecklist: {
+            items: components["schemas"]["ReportPairedItem"][];
+            recordings: components["schemas"]["ReportRecordingCalibration"][];
+        };
+        /** @description One stable checklist example across the required readings. */
+        ReportPairedExample: {
+            example_id: string;
+            /** Format: int32 */
+            human_line_number?: number | null;
+            /** Format: int32 */
+            item_id: number;
+            readings: components["schemas"]["ReportPairedReading"][];
+            scope: components["schemas"]["ReportChecklistScope"];
+            source_text: string;
+            status?: components["schemas"]["ReportChecklistStatus"] | null;
+        };
+        /** @description Paired examples grouped under one rubric item. */
+        ReportPairedItem: {
+            examples: components["schemas"]["ReportPairedExample"][];
+            /** Format: int32 */
+            item_id: number;
+        };
+        /** @description A typed checklist outcome and its explanation for one reading. */
+        ReportPairedOutcome: {
+            reason?: string | null;
+            status: components["schemas"]["ReportChecklistStatus"];
+            /** @description True when the unresolved result comes from an unsupported detector. */
+            unsupported: boolean;
+        };
+        /** @description Original and effective result for one checklist example in one recording. */
+        ReportPairedReading: {
+            effective: components["schemas"]["ReportPairedOutcome"];
+            engine: components["schemas"]["ReportPairedOutcome"];
+            /** Format: int32 */
+            reading_number: number;
+            target_occurrence_ids: string[];
+            targets: components["schemas"]["ReportPairedTarget"][];
+        };
+        /** @description Original and effective detector outcomes for one target occurrence. */
+        ReportPairedTarget: {
+            accepted_provenance: components["schemas"]["ReportAcceptedProvenance"][];
+            effective_outcome: components["schemas"]["ReportTargetOutcome"];
+            effective_reason?: string | null;
+            engine_outcome: components["schemas"]["ReportTargetOutcome"];
+            engine_reason?: string | null;
+            target_occurrence_id: string;
+        };
         /** @description Mock data only: nothing is read from or written to an assessment. */
         ReportPreviewRequest: {
-            /** @description Optional mock reference examples keyed by item ID; never treated as findings. */
+            /**
+             * @description Optional mock reference texts keyed by item ID, with up to 4,096 texts
+             *     per item and up to 2,048 bytes per text.
+             */
             examples?: components["schemas"]["BTreeMap"];
             /** @example Example learner */
             learner_reference: string;
             report: components["schemas"]["AssessmentReport"];
+        };
+        /** @description Counts that keep unresolved evidence distinct from unsupported and excluded checks. */
+        ReportRecordingCalibration: {
+            /** Format: int32 */
+            engine_affected_items: number;
+            /** Format: int32 */
+            engine_unresolved_examples: number;
+            /** Format: int32 */
+            not_applicable_examples: number;
+            /** Format: int32 */
+            not_applicable_items: number;
+            /** Format: int32 */
+            reading_number: number;
+            /** Format: int32 */
+            remaining_affected_items: number;
+            /** Format: int32 */
+            remaining_unresolved_examples: number;
+            /** Format: int32 */
+            unsupported_examples: number;
+            /** Format: int32 */
+            unsupported_items: number;
         };
         /** @description Share link details visible to an authenticated center owner. */
         ReportShareLink: {
@@ -1088,7 +1433,7 @@ export interface components {
         ReportShareState: {
             share?: components["schemas"]["ReportShareLink"] | null;
         };
-        /** @description A target-level reason included when report coverage is incomplete. */
+        /** @description A reason recorded for a target or targetless checklist example with incomplete evidence. */
         ReportTargetBlocker: {
             outcome: string;
             /** Format: int32 */
@@ -1099,29 +1444,52 @@ export interface components {
             word_ids: string[];
         };
         /**
+         * @description Finding outcome disclosed without exposing detector-specific evidence blobs.
+         * @enum {string}
+         */
+        ReportTargetOutcome: "CORRECT" | "ERROR" | "AMBIGUOUS" | "UNSUPPORTED" | "UNASSESSABLE" | "MISSING" | "NOT_APPLICABLE";
+        /**
          * @description Counts named scoring examples, not individual phones/targets. These describe
          *     persisted findings and do not recompute or replace the saved band.
          */
         ResultItemEvidenceSummary: {
+            /**
+             * Format: int32
+             * @description Present for checklist-policy snapshots; absent for historical SQL projections.
+             */
+            applicable_examples?: number | null;
             band?: components["schemas"]["ScoreBand"] | null;
+            /** @description Saved outcomes for named checklist examples in this reading. */
+            checklist_examples?: components["schemas"]["ReportChecklistResult"][] | null;
             /**
              * Format: int32
              * @description Applicable examples whose scored atoms are all NO_ERROR.
              */
             correct_examples: number;
+            /** Format: double */
+            coverage?: number | null;
             details_available: boolean;
             /** Format: int32 */
             error_examples: number;
             /**
              * Format: int32
-             * @description Applicable named examples; excludes approved Item 5 contractions without /ɑ/.
+             * @description Named examples. New-policy snapshots include N/A rows; legacy SQL summaries preserve their historical applicable-only count.
              */
             expected_examples: number;
             /** Format: int32 */
             item_id: number;
             item_label: string;
+            item_status?: components["schemas"]["ReportItemStatus"] | null;
+            /** Format: int32 */
+            not_applicable_examples?: number | null;
             /** Format: int32 */
             reading_index: number;
+            /**
+             * @description Pinned reference annotations for saved target occurrence IDs. Null
+             *     reference fields mean the occurrence is dynamic or unavailable in the
+             *     pinned static scoring examples.
+             */
+            target_details?: components["schemas"]["ResultTargetDetail"][] | null;
             /**
              * Format: int32
              * @description Includes ambiguous, unassessable, unsupported, and missing target evidence.
@@ -1129,12 +1497,36 @@ export interface components {
             uncertain_examples: number;
             /** @description True only for scored v2 percentage checks with uncertain examples. */
             uncertainty_affects_band: boolean;
+            /** Format: int32 */
+            unresolved_examples?: number | null;
+            unscored_reason?: components["schemas"]["UnscoredReason"] | null;
+            whole_reading_score?: components["schemas"]["WholeReadingScore"] | null;
         };
         ResultReadingDetails: {
             /** @description False on historical readings without persisted detector findings/coverage. */
             details_available: boolean;
             /** Format: int32 */
             reading_index: number;
+        };
+        /** @description Safe, passage-backed projection of one checklist target occurrence. */
+        ResultTargetDetail: {
+            /**
+             * @description A plain-language explanation when report-pinned Azure word alignment
+             *     could not uniquely identify this checklist target.
+             */
+            alignment_explanation?: string | null;
+            /**
+             * @description Saved Azure word objects selected by the report-pinned alignment.
+             *     Ambiguous and substituted entries are candidates, not confirmed speech.
+             */
+            azure_word_responses?: components["schemas"]["AzureWordResponse"][];
+            /** @description Reference sentence context from the immutable passage. */
+            context?: string | null;
+            example?: string | null;
+            expected?: string | null;
+            /** @description One-based reference positions, when the pinned target maps to a passage location. */
+            location?: string | null;
+            target_occurrence_id: string;
         };
         /**
          * @description Uncertainty is distinct from a confirmed detector error.
@@ -1198,9 +1590,27 @@ export interface components {
             expected_word_id?: string | null;
             reason: string;
         };
+        SharedChecklistExample: {
+            example_id: string;
+            /** Format: int32 */
+            human_line_number?: number | null;
+            scope: components["schemas"]["ReportChecklistScope"];
+            source_text: string;
+            status: components["schemas"]["ReportChecklistStatus"];
+        };
+        SharedChecklistItem: {
+            examples: components["schemas"]["SharedChecklistExample"][];
+            /** Format: int32 */
+            item_id: number;
+        };
         /** @description Safe report projection served without authentication to anyone with the link. */
         SharedReport: {
             areas?: components["schemas"]["ReportArea"][] | null;
+            /**
+             * @description Combined checklist results of a paired report. Recording-level evidence
+             *     and reviewer provenance are available through authenticated results.
+             */
+            combined_checklist?: components["schemas"]["SharedChecklistItem"][] | null;
             examples: components["schemas"]["BTreeMap"];
             generated_at: string;
             /** @description Item labels copied from the checked-in rubric CSV at share creation. */
@@ -1212,10 +1622,23 @@ export interface components {
             passage_title: string;
             /** Format: int32 */
             required_readings: number;
+            scoring_policy_version?: string | null;
             shared_at: string;
         };
         /** @enum {string} */
-        UnscoredReason: "UNSUPPORTED" | "AMBIGUOUS" | "UNASSESSABLE" | "INCOMPLETE" | "NO_TARGETS" | "NOT_APPLICABLE" | "TARGET_RECONCILIATION";
+        UnscoredReason: "UNSUPPORTED" | "AMBIGUOUS" | "UNASSESSABLE" | "INCOMPLETE" | "EVIDENCE_INCOMPLETE" | "NO_TARGETS" | "NOT_APPLICABLE" | "TARGET_RECONCILIATION";
+        /** @description Counts from the report-pinned findings across all required readings. */
+        WholeReadingScore: {
+            /** Format: int32 */
+            correct?: number | null;
+            /** Format: int32 */
+            errors?: number | null;
+            kind: components["schemas"]["WholeReadingScoreKind"];
+            /** Format: int32 */
+            total?: number | null;
+        };
+        /** @enum {string} */
+        WholeReadingScoreKind: "INCIDENCE" | "PERCENTAGE";
     };
     responses: never;
     parameters: never;
@@ -1321,7 +1744,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Import one passage from its six version-matched CSV exports, with optional learner-facing context. Files use the field names shown in PassageImportRequest. */
+        /** @description Import one passage from six version-matched CSV exports and an optional scoring checklist CSV, with optional learner-facing context. Files use the field names shown in PassageImportRequest. */
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["PassageImportRequest"];
@@ -1660,6 +2083,251 @@ export interface operations {
             };
             /** @description Assessment not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_center_recovery_audio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Center-owned assessment */
+                id: string;
+                /** @description Lowercase SHA-256 request key from the current recovery audit */
+                request_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified short WAV clip used for the saved recovery attempt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            /** @description Invalid recovery request key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Recovery audio is unavailable for this center and report */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Saved audio or clip provenance is inconsistent */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage or database operation failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Recovery audio processing is busy or timed out */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_center_recovery_preflight: {
+        parameters: {
+            query?: {
+                /** @description Only this reading. Omit to check all saved readings. */
+                reading_index?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Center-owned assessment */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved clip context and stored audio availability. Pilot preparation verifies audio contents and fingerprints. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryPreflightReport"];
+                };
+            };
+            /** @description Invalid reading or preflight options */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Assessment not found in this center */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The completed report or its original evidence is unavailable for preflight */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Database or preflight processing failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Preflight is busy or timed out */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_center_recovery_preview: {
+        parameters: {
+            query: {
+                /** @description Reading number from the current recovery preflight */
+                reading_index: number;
+                /** @description Rubric item from the current recovery preflight */
+                item_id: number;
+                /** @description Exact target from the current recovery preflight */
+                target_occurrence_id: string;
+                /** @description Report timestamp from the recovery preflight */
+                report_generated_at: string;
+            };
+            header?: never;
+            path: {
+                /** @description Center-owned assessment */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified source WAV for the planned recovery context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            /** @description Invalid recovery preview selector */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Eligible preview audio unavailable for this center and target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The saved report or source audio changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage or database operation failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Recovery audio processing is busy or timed out */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2382,10 +3050,15 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading; synthetic responses and mismatched response provenance cannot reuse pitch. Missing pitch is not recovered; no Azure or audio processing.
+                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading. Synthetic responses and mismatched response provenance cannot reuse pitch. Eligible unresolved combined examples may trigger short-clip Azure reference-text requests when Azure and verified audio are available, independently of this option.
                  * @example false
                  */
                 rebuild_word_alignment?: boolean;
+                /**
+                 * @description Optional explicit immutable passage version. When changed, all saved transcripts, word identities and timing must remain compatible before evidence is reused.
+                 * @example checklist-v2
+                 */
+                passage_version?: string;
             };
             header?: never;
             path: {
@@ -2432,7 +3105,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Assessment or job is unfinished, or saved reading evidence is incomplete */
+            /** @description Assessment or job is unfinished, saved evidence is incomplete, or the requested immutable passage version is incompatible */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2452,8 +3125,10 @@ export interface operations {
                 limit?: number;
                 /** @description Opaque next_cursor from the same assessment, reading filter, and uncertainty mode */
                 cursor?: string;
-                /** @description Default false preserves error-only pagination. True adds separately labeled uncertain findings and full per-reading percentage-example coverage; errors and uncertainties share the page limit. */
+                /** @description Default false preserves error-only pagination. True adds separately labeled uncertain findings and full per-reading percentage-example coverage. Errors and uncertainties share the page limit. The first page also includes available recovery progress and saved replay decisions. */
                 include_uncertainties?: boolean;
+                /** @description Default false. True with include_uncertainties adds bounded saved Azure word objects for one-word checklist targets. Ambiguous or substituted words are possible matches. */
+                include_azure_word_responses?: boolean;
             };
             header?: never;
             path: {
@@ -2463,7 +3138,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Persisted errors, optional uncertainty and coverage explanations from report-pinned evidence; no rescoring or raw provider evidence */
+            /** @description Saved report findings and optional checklist evidence, recovery progress, and replay decisions for the selected readings. Word-level provider records are included when requested. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2472,7 +3147,7 @@ export interface operations {
                     "application/json": components["schemas"]["AssessmentResultDetails"];
                 };
             };
-            /** @description Invalid reading, page size, or cursor */
+            /** @description Invalid reading, page size, cursor, or evidence options */
             400: {
                 headers: {
                     [name: string]: unknown;

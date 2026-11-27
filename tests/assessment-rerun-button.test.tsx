@@ -43,11 +43,15 @@ describe('assessment rerun button', () => {
     expect(rerunStateReducer(failed, { type: 'cancel' })).toEqual(initialRerunState)
   })
 
-  test('keeps rerun confirmation limited to rescoring saved results', () => {
-    const html = renderToStaticMarkup(<RerunConfirmation busy={false} rebuildWordAlignment={false} onRebuildChange={() => {}} onConfirm={() => {}} onCancel={() => {}} />)
+  test('explains cached evidence and combined unresolved-example Azure recovery', () => {
+    const html = renderToStaticMarkup(<RerunConfirmation busy={false} passageVersion="" onPassageVersionChange={() => {}} rebuildWordAlignment={false} onRebuildChange={() => {}} onConfirm={() => {}} onCancel={() => {}} />)
     expect(html).not.toContain('type="checkbox"')
-    expect(html).toContain('Recalculate scoring using the saved Azure results')
-    expect(html).toContain('without calling Azure again')
+    expect(html).toContain('saved Azure results, compatible cached recovery responses, and expert reviews')
+    expect(html).toContain('eligible examples that remain unresolved in the combined assessment may trigger short reference-text requests')
+    expect(html).toContain('Recovery reuses the primary alignment')
+    expect(html).toContain('targets only unresolved combined examples')
+    expect(html).toContain('aria-label="Immutable passage version"')
+    expect(html).toContain('saved transcripts, reference word identities, and timing')
   })
 
   test('preserves the rebuild choice on errors, locks it while pending, and resets it on cancel or success', () => {

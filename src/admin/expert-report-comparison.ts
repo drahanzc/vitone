@@ -2,7 +2,9 @@ import type { components } from '../api-schema'
 
 export type ExpertReviewRow = {
   itemId: number
+  sentenceNumber: string
   checkItem: string
+  example: string
   reading1: 0 | 1 | null
   reading2: 0 | 1 | null
 }
@@ -17,7 +19,15 @@ export type ExpertReviewStats = {
 export type ReadingComparison = {
   expert: ExpertReviewStats
   engine: components['schemas']['ResultItemEvidenceSummary'] | undefined
-  status: 'not-reviewed' | 'unavailable' | 'coverage-differs' | 'engine-uncertain' | 'counts-match' | 'counts-differ'
+  occurrences: OccurrenceComparison[]
+  status: 'not-reviewed' | 'unavailable' | 'coverage-differs' | 'engine-uncertain' | 'not-applicable' | 'ambiguous-key' | 'occurrences-match' | 'occurrences-differ'
+}
+
+export type OccurrenceComparison = {
+  row: ExpertReviewRow
+  expertLabel: 0 | 1 | null
+  engine: components['schemas']['ReportChecklistResult'] | undefined
+  status: 'not-reviewed' | 'unavailable' | 'ambiguous-key' | 'ambiguous-mapping' | 'engine-uncertain' | 'not-applicable' | 'match' | 'different'
 }
 
 export type ItemComparison = {
@@ -104,7 +114,9 @@ export function parseExpertReviewCsv(source: string): ExpertReviewRow[] {
     }
     return {
       itemId,
+      sentenceNumber: record[1],
       checkItem: record[2],
+      example: record[3],
       reading1: parseLabel(record[4], 'R1'),
       reading2: parseLabel(record[5], 'R2'),
     }
@@ -129,17 +141,88 @@ function statsFor(rows: ExpertReviewRow[], reading: 1 | 2): ExpertReviewStats {
 }
 
 function compareReading(
+  itemRows: ExpertReviewRow[],
   expert: ExpertReviewStats,
   engine: components['schemas']['ResultItemEvidenceSummary'] | undefined,
+  checklist: components['schemas']['ReportChecklistResult'][] | undefined,
+  reading: 1 | 2,
 ): ReadingComparison {
-  if (expert.correct + expert.errors === 0) return { expert, engine, status: 'not-reviewed' }
-  if (!engine || !engine.details_available) return { expert, engine, status: 'unavailable' }
-  if (expert.unreviewed > 0 || expert.rowCount !== engine.expected_examples) {
-    return { expert, engine, status: 'coverage-differs' }
+  if (expert.correct + expert.errors === 0) return { expert, engine, occurrences: [], status: 'not-reviewed' }
+  if (!checklist) return { expert, engine, occurrences: [], status: 'unavailable' }
+
+  const saved = checklist.filter(example => example.reading_number === reading)
+  if (saved.length === 0) return { expert, engine, occurrences: [], status: 'unavailable' }
+  const duplicates = duplicateReviewerKeys(itemRows)
+  const candidates = itemRows.map(row => saved.filter(example => checklistExampleMatches(row, example)))
+  const candidateUseCount = new Map<string, number>()
+  for (const matches of candidates) {
+    if (matches.length === 1) {
+      const key = matches[0].example_id
+      candidateUseCount.set(key, (candidateUseCount.get(key) ?? 0) + 1)
+    }
   }
-  if (engine.uncertain_examples > 0) return { expert, engine, status: 'engine-uncertain' }
-  const countsMatch = expert.correct === engine.correct_examples && expert.errors === engine.error_examples
-  return { expert, engine, status: countsMatch ? 'counts-match' : 'counts-differ' }
+  const occurrences = itemRows.map((row, index): OccurrenceComparison => {
+    const label = reading === 1 ? row.reading1 : row.reading2
+    const matches = candidates[index]
+    if (label === null) return { row, expertLabel: label, engine: matches.length === 1 ? matches[0] : undefined, status: 'not-reviewed' }
+    if (duplicates.has(reviewerKey(row))) return { row, expertLabel: label, engine: undefined, status: 'ambiguous-key' }
+    if (matches.length !== 1 || (candidateUseCount.get(matches[0]?.example_id ?? '') ?? 0) > 1) {
+      return { row, expertLabel: label, engine: undefined, status: matches.length ? 'ambiguous-mapping' : 'unavailable' }
+    }
+    const example = matches[0]
+    if (example.status === 'UNRESOLVED') return { row, expertLabel: label, engine: example, status: 'engine-uncertain' }
+    if (example.status === 'NOT_APPLICABLE') return { row, expertLabel: label, engine: example, status: 'not-applicable' }
+    const matchesLabel = (label === 1) === (example.status === 'CORRECT')
+    return { row, expertLabel: label, engine: example, status: matchesLabel ? 'match' : 'different' }
+  })
+
+  const reviewed = occurrences.filter(occurrence => occurrence.status !== 'not-reviewed')
+  const status: ReadingComparison['status'] = occurrences.some(occurrence => occurrence.status === 'ambiguous-key' || occurrence.status === 'ambiguous-mapping')
+    ? 'ambiguous-key'
+    : occurrences.some(occurrence => occurrence.status === 'unavailable') || expert.unreviewed > 0 || saved.length !== itemRows.length
+      ? 'coverage-differs'
+      : occurrences.some(occurrence => occurrence.status === 'engine-uncertain')
+        ? 'engine-uncertain'
+        : occurrences.some(occurrence => occurrence.status === 'not-applicable')
+          ? 'not-applicable'
+        : reviewed.some(occurrence => occurrence.status === 'different')
+          ? 'occurrences-differ'
+          : 'occurrences-match'
+  return { expert, engine, occurrences, status }
+}
+
+function reviewerKey(row: ExpertReviewRow): string {
+  return `${row.itemId}:${row.sentenceNumber.trim().toLocaleLowerCase()}:${normalizedExample(row.example)}`
+}
+
+function duplicateReviewerKeys(rows: ExpertReviewRow[]): Set<string> {
+  const counts = new Map<string, number>()
+  for (const row of rows) counts.set(reviewerKey(row), (counts.get(reviewerKey(row)) ?? 0) + 1)
+  return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key))
+}
+
+function normalizedExample(value: string): string {
+  return value
+    .replace(/\/[^/]*\//g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}']+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
+function checklistExampleMatches(
+  row: ExpertReviewRow,
+  example: components['schemas']['ReportChecklistResult'],
+): boolean {
+  if (row.sentenceNumber.trim().toLocaleLowerCase() === 'all') {
+    return example.scope === 'WHOLE_READING'
+  }
+  const lineNumber = Number(row.sentenceNumber)
+  if (!Number.isInteger(lineNumber) || example.human_line_number !== lineNumber) return false
+  const reviewerWords = new Set(normalizedExample(row.example).split(' ').filter(Boolean))
+  const exampleWords = normalizedExample(example.source_text).split(' ').filter(Boolean)
+  return exampleWords.length > 0 && exampleWords.every(word => reviewerWords.has(word))
 }
 
 export function buildItemComparisons(
@@ -161,12 +244,14 @@ export function buildItemComparisons(
     .sort(([left], [right]) => left - right)
     .map(([itemId, itemRows]) => {
       const engineFor = (reading: 1 | 2) => engineByReading.get(`${itemId}:${reading}`)
+      const reportItem = reportByItem.get(itemId)
+      const checklist = reportItem?.checklist_examples
       return {
         itemId,
         itemLabel: itemRows.find(row => row.checkItem)?.checkItem ?? '',
-        reportItem: reportByItem.get(itemId),
-        reading1: compareReading(statsFor(itemRows, 1), engineFor(1)),
-        reading2: compareReading(statsFor(itemRows, 2), engineFor(2)),
+        reportItem,
+        reading1: compareReading(itemRows, statsFor(itemRows, 1), engineFor(1), checklist, 1),
+        reading2: compareReading(itemRows, statsFor(itemRows, 2), engineFor(2), checklist, 2),
       }
     })
 }
@@ -174,10 +259,12 @@ export function buildItemComparisons(
 export function comparisonStatusLabel(status: ReadingComparison['status']): string {
   switch (status) {
     case 'not-reviewed': return 'No expert labels'
-    case 'unavailable': return 'No per-reading breakdown'
+    case 'unavailable': return 'Occurrence identities unavailable'
     case 'coverage-differs': return 'Coverage differs'
     case 'engine-uncertain': return 'Engine has uncertain examples'
-    case 'counts-match': return 'Counts match'
-    case 'counts-differ': return 'Counts differ'
+    case 'not-applicable': return 'Not applicable'
+    case 'ambiguous-key': return 'Ambiguous occurrence key'
+    case 'occurrences-match': return 'Occurrences match'
+    case 'occurrences-differ': return 'Occurrence differences'
   }
 }

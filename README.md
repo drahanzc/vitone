@@ -31,7 +31,7 @@ On `/admin/assessments`, completed submissions have **PDF** (download), **View P
 
 The table shows check, target example/location, expected/observed details when recorded, and the detector reason. Missing historical evidence and unscored report items are identified explicitly. Raw provider data and numeric scores are not displayed. Closing the modal or changing reading filters cancels the pending request.
 
-Completed and failed submissions also have **Rerun assessment** in the **Result** column. Confirming queues only engine scoring from saved Azure results, without calling Azure or processing audio again. The previous report is replaced and the row updates while rescoring runs. Every reading must have a successful saved engine result; otherwise the server rejects the rerun. Leave **Rebuild word alignment** unchecked to preserve saved alignment and acoustic evidence.
+Completed and failed submissions also have **Rerun assessment** in the **Result** column. The rerun recalculates the report from saved Azure results, eligible expert reviews, and compatible recovery clips. When verified recording audio and Azure are available, eligible checklist examples still unresolved across the required readings may trigger short Azure reference-text requests. The worker reuses primary alignment. The previous report is replaced and the row updates while rescoring runs. Every reading must have a successful saved engine result for the rerun to start.
 
 ## Shareable report copies
 
@@ -66,6 +66,18 @@ matching pitch, pYIN, and recognition checkpoints are reused. Input validation i
 repeated for unfinished readings. The action resumes all unfinished work, not an
 arbitrary completed stage. Repair configuration/input failures before retrying.
 Historical assessments without checkpoint records are identified explicitly.
+
+Under **Report findings**, an unresolved checklist example can show what Azure
+recognized at the target word. A word that could not be matched leaves the
+target sound unassessed. The report withholds the item band until every
+applicable example has a confirmed outcome.
+
+Under **Target evidence**, the **Azure raw word response** summary shows the
+recognized word and its time in the reading when available. For an ambiguous
+word, the explanation identifies another passage word that shares the same
+Azure candidate, when the saved alignment records one. Expand the response to
+inspect the saved word record, its zero-based Azure index, and its phoneme data.
+For longer reports, choose a specific reading to narrow the evidence.
 
 ## Expert report comparison
 

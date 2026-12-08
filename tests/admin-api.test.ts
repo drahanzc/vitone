@@ -1,10 +1,48 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, type CenterSession } from '../src/admin/admin-api'
+import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCalibrationRun, getCalibrationRunPdf, getCalibrationRuns, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, type CenterSession } from '../src/admin/admin-api'
 
 const session: CenterSession = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000 }
 const originalFetch = globalThis.fetch
 
 afterEach(() => { globalThis.fetch = originalFetch })
+
+test('reads calibration pages and details with bearer auth, no caching, and encoded inputs', async () => {
+  const abort = new AbortController()
+  const paths: string[] = []
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    paths.push(url.pathname)
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer access')
+    expect(init?.cache).toBe('no-store')
+    expect(init?.signal).toBe(abort.signal)
+    if (url.pathname.endsWith('/runs')) {
+      expect(url.searchParams.get('after')).toBe('cursor+/')
+      return Response.json({ runs: [], next_cursor: null })
+    }
+    expect(url.pathname.endsWith('/runs/run%2Fid')).toBe(true)
+    return Response.json({ error: { code: 'NOT_FOUND', message: 'Calibration run not found.' } }, { status: 404 })
+  }) as typeof fetch
+
+  expect(await getCalibrationRuns(session, () => {}, 'cursor+/', abort.signal)).toEqual({ runs: [], next_cursor: null })
+  await expect(getCalibrationRun(session, () => {}, 'run/id', abort.signal)).rejects.toThrow('Calibration run not found.')
+  expect(paths).toHaveLength(2)
+})
+
+test('loads the selected calibration PDF as an authenticated, uncached blob', async () => {
+  const controller = new AbortController()
+  globalThis.fetch = (async (input, init) => {
+    expect(String(input)).toEndWith('/api/calibration/runs/run%2Ftwo/report.pdf')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer access')
+    expect(new Headers(init?.headers).get('Accept')).toBe('application/pdf')
+    expect(init?.cache).toBe('no-store')
+    expect(init?.signal).toBe(controller.signal)
+    return new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } })
+  }) as typeof fetch
+
+  const pdf = await getCalibrationRunPdf('run/two', session, () => {}, controller.signal)
+  expect(pdf.type).toBe('application/pdf')
+  expect(await pdf.text()).toBe('%PDF-1.7')
+})
 
 describe('center assessment API', () => {
   test('requests a completed page with its cursor and bearer token', async () => {

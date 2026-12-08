@@ -7,6 +7,7 @@ export function AdminSidebar({
   displayName,
   email,
   initials,
+  showCalibration,
   onSignOut,
 }: {
   collapsed: boolean
@@ -14,6 +15,7 @@ export function AdminSidebar({
   displayName: string
   email?: string
   initials: string
+  showCalibration: boolean
   onSignOut: () => void
 }) {
   const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
@@ -38,6 +40,11 @@ export function AdminSidebar({
           <NavLink to="/admin/monitor" className={({ isActive }) => `admin-nav-link ${isActive ? 'is-active' : ''}`}>
             <Icon name="clock" /><span>Monitor</span>
           </NavLink>
+          {showCalibration && (
+            <NavLink to="/admin/calibration" className={({ isActive }) => `admin-nav-link ${isActive ? 'is-active' : ''}`}>
+              <Icon name="assessment" /><span>Calibration</span>
+            </NavLink>
+          )}
         </nav>
       </section>
       {/* <div className="admin-side-divider" /> */}

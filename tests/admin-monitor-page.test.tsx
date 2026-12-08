@@ -10,9 +10,17 @@ const auth = { session, updateSession: () => {}, signIn: async () => {}, signOut
 
 test('admin sidebar exposes the dedicated Monitor workspace route', () => {
   const html = renderToStaticMarkup(<MemoryRouter><AdminSidebar collapsed={false} onToggle={() => {}}
-    displayName="Center" initials="C" onSignOut={() => {}} /></MemoryRouter>)
+    displayName="Center" initials="C" showCalibration={false} onSignOut={() => {}} /></MemoryRouter>)
   expect(html).toContain('href="/admin/monitor"')
   expect(html).toContain('<span>Monitor</span>')
+})
+
+test('admin sidebar exposes calibration only when the API grants the capability', () => {
+  for (const showCalibration of [false, true]) {
+    const html = renderToStaticMarkup(<MemoryRouter><AdminSidebar collapsed={false} onToggle={() => {}}
+      displayName="Center" initials="C" showCalibration={showCalibration} onSignOut={() => {}} /></MemoryRouter>)
+    expect(html.includes('href="/admin/calibration"')).toBe(showCalibration)
+  }
 })
 
 test('monitor workspace describes the investigation queue and loads center context', () => {

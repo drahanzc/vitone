@@ -14,6 +14,9 @@ export type PassageChoice = components['schemas']['PassageChoice']
 export type AssessmentLink = components['schemas']['AssessmentLinkResponse']
 export type AssessmentListItem = components['schemas']['AssessmentListItem']
 export type AssessmentPage = components['schemas']['AssessmentPage']
+export type CalibrationRunPage = components['schemas']['CalibrationRunPage']
+export type CalibrationRunSummary = components['schemas']['CalibrationRunSummary']
+export type CalibrationRunDetail = components['schemas']['CalibrationRunDetail']
 export type CreateLinkRequest = components['schemas']['CreateLinkRequest']
 export type AssessmentResultDetails = components['schemas']['AssessmentResultDetails']
 export type RecoveryPreflightTarget = components['schemas']['RecoveryPreflightTarget']
@@ -180,6 +183,39 @@ export async function centerRequest<T>(
   const response = await centerFetch(path, session, onSessionChange, init)
   if (response.status === 204) return undefined as T
   return await response.json() as T
+}
+
+export function getCalibrationRuns(
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  after?: string,
+  signal?: AbortSignal,
+): Promise<CalibrationRunPage> {
+  const query = after ? '?' + new URLSearchParams({ after }).toString() : ''
+  return centerRequest('/api/calibration/runs' + query, session, onSessionChange, { cache: 'no-store', signal })
+}
+
+export function getCalibrationRun(
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  id: string,
+  signal?: AbortSignal,
+): Promise<CalibrationRunDetail> {
+  return centerRequest('/api/calibration/runs/' + encodeURIComponent(id), session, onSessionChange, { cache: 'no-store', signal })
+}
+
+export async function getCalibrationRunPdf(
+  id: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await centerFetch(`/api/calibration/runs/${encodeURIComponent(id)}/report.pdf`, session, onSessionChange, {
+    headers: { Accept: 'application/pdf' },
+    cache: 'no-store',
+    signal,
+  })
+  return response.blob()
 }
 
 export function getAssessmentReport(

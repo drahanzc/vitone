@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/calibration/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calibration/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calibration/runs/{id}/report.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_run_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/passages": {
         parameters: {
             query?: never;
@@ -349,6 +397,9 @@ export interface paths {
          *     expert reviews before combining corresponding examples across readings.
          *     When Azure and verified original audio are available, eligible unresolved
          *     combined examples may trigger bounded short-clip reference-text requests.
+         *     Eligible confirmed direct-phoneme errors may also be rechecked. Accepted
+         *     secondary evidence may revise their effective outcome; inconclusive evidence
+         *     preserves the original error. Correct findings and expert decisions are protected.
          *     Recovery can use the saved primary alignment without rebuilding it.
          */
         post: operations["rerun_linked_assessment"];
@@ -722,6 +773,75 @@ export interface components {
         BTreeMap: {
             [key: string]: string[];
         };
+        /** @description Checklist statuses for one example; whole-reading paired status is `null`. */
+        CalibrationExample: {
+            example_id: string;
+            /** Format: int32 */
+            human_line_number?: number | null;
+            /** Format: int32 */
+            item_id: number;
+            paired_status?: components["schemas"]["ReportChecklistStatus"] | null;
+            r1_effective_status: components["schemas"]["ReportChecklistStatus"];
+            r1_engine_status: components["schemas"]["ReportChecklistStatus"];
+            r2_effective_status: components["schemas"]["ReportChecklistStatus"];
+            r2_engine_status: components["schemas"]["ReportChecklistStatus"];
+            scope: components["schemas"]["ReportChecklistScope"];
+            source_text: string;
+        };
+        /** @description Per-rubric-item unresolved counts; all 65 items are always present. */
+        CalibrationItemSummary: {
+            band?: components["schemas"]["ScoreBand"] | null;
+            /** Format: int32 */
+            item_id: number;
+            /** Format: int32 */
+            paired_unresolved: number;
+            /** Format: int32 */
+            r1_unresolved: number;
+            /** Format: int32 */
+            r2_unresolved: number;
+            status: components["schemas"]["ReportItemStatus"];
+        };
+        /** @description One saved report plus its checklist example projection, without raw evidence. */
+        CalibrationRunDetail: {
+            examples: components["schemas"]["CalibrationExample"][];
+            summary: components["schemas"]["CalibrationRunSummary"];
+        };
+        /** @description A fixed-size keyset page of saved calibration runs. */
+        CalibrationRunPage: {
+            next_cursor?: string | null;
+            runs: components["schemas"]["CalibrationRunSummary"][];
+        };
+        /** @description A compact, immutable projection of one saved calibration report. */
+        CalibrationRunSummary: {
+            /** Format: uuid */
+            assessment_id: string;
+            engine_build_sha256: string;
+            generated_at: string;
+            items: components["schemas"]["CalibrationItemSummary"][];
+            not_independent: boolean;
+            /** Format: int32 */
+            paired_unresolved: number;
+            passage_content_hash: string;
+            passage_id: string;
+            passage_version: string;
+            /** Format: int32 */
+            r1_engine_unresolved: number;
+            /** Format: int32 */
+            r1_unresolved: number;
+            /** Format: int32 */
+            r2_engine_unresolved: number;
+            /** Format: int32 */
+            r2_unresolved: number;
+            report_version: string;
+            /** Format: int32 */
+            run: number;
+            scoring_policy_version: string;
+            /** Format: uuid */
+            source_assessment_id: string;
+            /** Format: uuid */
+            source_batch_id: string;
+            student: string;
+        };
         ConsentCopy: {
             text: string;
             version: string;
@@ -809,6 +929,8 @@ export interface components {
             name: string;
         };
         MeResponse: {
+            /** @description Whether this center owner may browse private saved calibration runs. */
+            can_view_calibration: boolean;
             center: components["schemas"]["MeCenter"];
             user: components["schemas"]["MeUser"];
         };
@@ -1154,7 +1276,7 @@ export interface components {
          * @enum {string}
          */
         RecoveryPreflightState: "not_attempted" | "ineligible" | "unavailable";
-        /** @description One unresolved saved report target and its context-planning result. */
+        /** @description One eligible unresolved finding or confirmed direct-phoneme error and its context-planning result. */
         RecoveryPreflightTarget: {
             /** Format: int32 */
             item_id: number;
@@ -1648,6 +1770,192 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_runs: {
+        parameters: {
+            query?: {
+                /** @description Assessment UUID cursor from the prior page; pages contain at most 20 runs */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved calibration run summaries; response is no-store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationRunPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Calibration browsing is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Saved calibration provenance or report is inconsistent */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved calibration assessment UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved calibration report projection; response is no-store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationRunDetail"];
+                };
+            };
+            /** @description Invalid assessment UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Calibration run not found or browsing is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Saved calibration provenance or report is inconsistent */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_run_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved calibration assessment UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF rendered from the saved calibration report and pinned reference examples; response is no-store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid assessment UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Calibration run not found or browsing is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Saved calibration provenance or report is inconsistent */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description PDF renderer is unavailable or busy; retry later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: never;
@@ -3050,7 +3358,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading. Synthetic responses and mismatched response provenance cannot reuse pitch. Eligible unresolved combined examples may trigger short-clip Azure reference-text requests when Azure and verified audio are available, independently of this option.
+                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading. Synthetic responses and mismatched response provenance cannot reuse pitch. Eligible unresolved combined examples may trigger short-clip Azure reference-text requests when Azure and verified audio are available, independently of this option. Eligible confirmed direct-phoneme errors may also trigger bounded rechecks; inconclusive rechecks preserve the original error.
                  * @example false
                  */
                 rebuild_word_alignment?: boolean;

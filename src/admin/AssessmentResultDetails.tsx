@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAssessmentResultDetails, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
 import { mergeResultDetailsPage, resultDetailKey as rowKey, resultFindingLocation, type RecoveryProgressEntry, type ResultDetailsWithRecoveryProgress } from './result-details-utils'
-import type { PairedChecklist, PairedChecklistExample, PairedOutcome } from '../paired-checklist'
+import { ReportFindingsSheet } from './ReportFindingsSheet'
 
 type Props = {
   assessmentId: string
@@ -31,25 +31,22 @@ const recoveryPreflightLabels = {
 const ambiguousWordAlignment = 'target_word_alignment_ambiguous'
 
 export function AssessmentResultDetailsPanel({ assessmentId, learnerReference, session, updateSession }: Props) {
-  const [readingIndex, setReadingIndex] = useState<number | undefined>()
-
   return <section className="admin-panel admin-result-details-panel" aria-label={`Report findings for ${learnerReference}`}>
     <header className="admin-result-details-heading">
       <div><h2>Report findings · {learnerReference}</h2>
-        <p>Review saved bands, checklist evidence, and detector findings for each reading.</p></div>
+        <p>One row per checklist example, one column per reading. Select a row for its reasons and target IDs.</p></div>
     </header>
-    <ResultFindings key={`${assessmentId}:${readingIndex ?? 'all'}`} assessmentId={assessmentId} session={session} updateSession={updateSession}
-      readingIndex={readingIndex} onReadingChange={setReadingIndex} />
+    <ResultFindings key={assessmentId} assessmentId={assessmentId} session={session} updateSession={updateSession} />
   </section>
 }
 
-function ResultFindings({ assessmentId, session, updateSession, readingIndex, onReadingChange }: {
+function ResultFindings({ assessmentId, session, updateSession }: {
   assessmentId: string
   session: CenterSession
   updateSession: (session: CenterSession | null) => void
-  readingIndex: number | undefined
-  onReadingChange: (index: number | undefined) => void
 }) {
+  // The sheet shows every reading side by side, so the details are always loaded for all readings.
+  const readingIndex = undefined
   const [data, setData] = useState<ResultDetailsWithRecoveryProgress | null>(null)
   const [cursor, setCursor] = useState<string>()
   const [attempt, setAttempt] = useState(0)
@@ -72,7 +69,7 @@ function ResultFindings({ assessmentId, session, updateSession, readingIndex, on
     return () => controller.abort()
   }, [assessmentId, session, updateSession, readingIndex, cursor, attempt])
 
-  const readings = data?.readings.filter(reading => readingIndex === undefined || reading.reading_index === readingIndex) ?? []
+  const readings = data?.readings ?? []
   const available = readings.some(reading => reading.details_available)
 
   function refreshFindings() {
@@ -86,36 +83,33 @@ function ResultFindings({ assessmentId, session, updateSession, readingIndex, on
   return (
     <>
       <div className="admin-result-details-toolbar">
-        {data ? <div className="admin-result-details-filters" role="group" aria-label="Filter findings by reading">
-          <button className="admin-outline-button" type="button" aria-pressed={readingIndex === undefined} onClick={() => onReadingChange(undefined)}>All readings</button>
-          {data.readings.map(reading => <button className="admin-outline-button" type="button" key={reading.reading_index}
-            aria-pressed={readingIndex === reading.reading_index} onClick={() => onReadingChange(reading.reading_index)}>Reading {reading.reading_index}</button>)}
-        </div> : null}
         <button className="admin-outline-button" type="button" aria-label="Refresh report findings and recovery status"
           disabled={loading} onClick={refreshFindings}>{loading ? 'Refreshing…' : 'Refresh findings'}</button>
       </div>
       {readings.filter(reading => !reading.details_available).map(reading => <p className="admin-result-details-notice" key={reading.reading_index}>
         Reading {reading.reading_index}: detailed detector evidence is unavailable for this historical result. This does not mean the reading had no errors.
       </p>)}
-      <div className="admin-result-details-scroll" aria-busy={loading}>
-        <RecoveryProgress progress={data?.recovery_progress} readingIndex={readingIndex} />
-        <RecoveryDecisions decisions={data?.recovery_decisions} readingIndex={readingIndex} summaries={data?.item_summaries}
-          assessmentId={assessmentId} session={session} updateSession={updateSession} />
-        <PairedChecklistSummary checklist={data?.paired_checklist} readingIndex={readingIndex} />
-        {data ? <RecoveryPreflightControl key={`${assessmentId}:${readingIndex ?? 'all'}:${data.report_generated_at}`}
-          assessmentId={assessmentId} readingIndex={readingIndex} reportGeneratedAt={data.report_generated_at}
-          session={session} updateSession={updateSession} disabled={loading} /> : null}
-        <ResultEvidenceSummary items={data?.non_perfect_items} summaries={data?.item_summaries ?? []} errors={data?.errors ?? []}
-          uncertainties={data?.uncertainties ?? []} hasMoreFindings={Boolean(data?.next_cursor)} readingIndex={readingIndex}
-          requiredReadingIndices={data?.readings.map(reading => reading.reading_index)} pairedChecklistPresent={Boolean(data?.paired_checklist)} loading={loading}
-          error={error} available={available} />
-        {data?.next_cursor && !error ? <button className="admin-outline-button" type="button" disabled={loading}
-          onClick={() => { setLoading(true); setError(''); setCursor(data.next_cursor || undefined) }}>{loading ? 'Loading…' : 'Load more findings'}</button> : null}
-      </div>
-      <footer className="admin-result-details-footer">
-        <p>Passage and sentence positions start at 1. Workbook lines follow the checklist.</p>
-        {error ? <p className="admin-form-error" role="alert">{error} <button className="admin-outline-button" type="button" onClick={refreshFindings}>Reload details</button></p> : null}
-      </footer>
+      <ReportFindingsSheet data={data} loading={loading} error={error} />
+      {data ? <details className="admin-sheet-advanced">
+        <summary>Azure clip recovery and legacy details</summary>
+        <div className="admin-result-details-scroll" aria-busy={loading}>
+          <RecoveryProgress progress={data.recovery_progress} readingIndex={readingIndex} />
+          <RecoveryDecisions decisions={data.recovery_decisions} readingIndex={readingIndex} summaries={data.item_summaries}
+            assessmentId={assessmentId} session={session} updateSession={updateSession} />
+          <RecoveryPreflightControl key={`${assessmentId}:${data.report_generated_at}`}
+            assessmentId={assessmentId} readingIndex={readingIndex} reportGeneratedAt={data.report_generated_at}
+            session={session} updateSession={updateSession} disabled={loading} />
+          <ResultEvidenceSummary items={data.non_perfect_items} summaries={data.item_summaries} errors={data.errors}
+            uncertainties={data.uncertainties} hasMoreFindings={Boolean(data.next_cursor)} readingIndex={readingIndex}
+            requiredReadingIndices={data.readings.map(reading => reading.reading_index)} loading={loading}
+            error={error} available={available} />
+          {data.next_cursor && !error ? <button className="admin-outline-button" type="button" disabled={loading}
+            onClick={() => { setLoading(true); setError(''); setCursor(data.next_cursor || undefined) }}>{loading ? 'Loading…' : 'Load more findings'}</button> : null}
+        </div>
+      </details> : null}
+      {error ? <footer className="admin-result-details-footer">
+        <p className="admin-form-error" role="alert">{error} <button className="admin-outline-button" type="button" onClick={refreshFindings}>Reload details</button></p>
+      </footer> : null}
     </>
   )
 }
@@ -570,10 +564,10 @@ function recoveryStatusClass(state: RecoveryReplayDecision['state']): string {
 }
 
 /** Shows complete checklist snapshots or the legacy persisted-evidence projection. */
-export function ResultEvidenceSummary({ items, summaries, errors = [], uncertainties = [], hasMoreFindings = false, readingIndex, requiredReadingIndices, pairedChecklistPresent = false,
+export function ResultEvidenceSummary({ items, summaries, errors = [], uncertainties = [], hasMoreFindings = false, readingIndex, requiredReadingIndices,
   loading = false, error = '', available = true }: {
   items?: NonPerfectItem[]; summaries: Summary[]; errors?: ErrorDetail[]; uncertainties?: UncertaintyDetail[]
-  hasMoreFindings?: boolean; readingIndex?: number; requiredReadingIndices?: number[]; pairedChecklistPresent?: boolean; loading?: boolean; error?: string; available?: boolean
+  hasMoreFindings?: boolean; readingIndex?: number; requiredReadingIndices?: number[]; loading?: boolean; error?: string; available?: boolean
 }) {
   const hasStructuredSnapshots = summaries.some(summary => summary.checklist_examples != null || summary.whole_reading_score != null)
   const findings = combineDetectorFindings(errors, uncertainties)
@@ -589,7 +583,7 @@ export function ResultEvidenceSummary({ items, summaries, errors = [], uncertain
   }
   if (hasStructuredSnapshots) {
     return <ChecklistEvidenceMatrix items={items} summaries={summaries} findings={findings} readingIndex={readingIndex}
-      requiredReadingIndices={requiredReadingIndices} hasMoreFindings={hasMoreFindings} pairedChecklistPresent={pairedChecklistPresent}
+      requiredReadingIndices={requiredReadingIndices} hasMoreFindings={hasMoreFindings}
       loading={loading} error={error} available={available} />
   }
   return <LegacyEvidenceSummary items={items} summaries={summaries} findings={findings} hasMoreFindings={hasMoreFindings}
@@ -709,14 +703,13 @@ function LegacyEvidenceSummary({ items, summaries, findings, hasMoreFindings = f
   </section>
 }
 
-function ChecklistEvidenceMatrix({ items, summaries, findings, readingIndex, requiredReadingIndices, hasMoreFindings, pairedChecklistPresent, loading, error, available }: {
+function ChecklistEvidenceMatrix({ items, summaries, findings, readingIndex, requiredReadingIndices, hasMoreFindings, loading, error, available }: {
   items?: NonPerfectItem[]
   summaries: Summary[]
   findings: DetectorFinding[]
   readingIndex?: number
   requiredReadingIndices?: number[]
   hasMoreFindings: boolean
-  pairedChecklistPresent: boolean
   loading: boolean
   error: string
   available: boolean
@@ -753,9 +746,7 @@ function ChecklistEvidenceMatrix({ items, summaries, findings, readingIndex, req
     </div>
     <details className="admin-checklist-scoring-help">
       <summary>How bands are calculated</summary>
-      <p>{pairedChecklistPresent
-        ? 'The Combined assessment section shows each stable checklist example once across the recordings. Recording-level counts below are calibration details. Perfect requires 100% correct applicable examples, Good at least 80%, and Needs Improvement at least 50%; unresolved combined examples withhold a band. Whole-reading checks keep their own scoring rule.'
-        : 'For standard checks, correct examples are divided by applicable examples across all required readings. Perfect requires 100%, Good at least 80%, and Needs Improvement at least 50%. An unresolved example withholds the band. Whole-reading checks use the calculation shown for that item.'}</p>
+      <p>Each reading's example counts on its own: correct examples divided by resolved (correct + error) examples across all readings. Unresolved readings are left out. Perfect requires 100%, Good at least 80%, Needs Improvement at least 50%. Incidence items (47, 48, 55) add their errors across readings: 0 Perfect, 1 Needs Improvement, 2+ Unclear.</p>
     </details>
     <div className="admin-evidence-legend" aria-label="Outcome colors">
       <span className="admin-evidence-status admin-evidence-correct">Correct</span>
@@ -769,7 +760,7 @@ function ChecklistEvidenceMatrix({ items, summaries, findings, readingIndex, req
         <caption className="visually-hidden">Checklist coverage per reading and pooled explanation for the saved all-readings band</caption>
         <thead><tr><th scope="col">Check</th><th scope="col">Saved band (all readings)</th>
           {indices.map(index => <th scope="col" key={index}>Reading {index}</th>)}
-          <th scope="col">{pairedChecklistPresent ? 'Per-recording score detail' : 'All-readings calculation'}</th></tr></thead>
+          <th scope="col">All-readings calculation</th></tr></thead>
         <tbody>{ids.map(itemId => {
           const itemSummaries = summariesByItem.get(itemId) ?? new Map<number, Summary>()
           const summaryList = [...itemSummaries.values()]
@@ -787,7 +778,7 @@ function ChecklistEvidenceMatrix({ items, summaries, findings, readingIndex, req
               loading={loading} error={error} available={available} /></td>)}
             <td><PooledScoreExplanation itemId={itemId} isSpecial={isSpecial} summaries={summaryList}
               requiredReadingIndices={requiredReadingIndices ?? indices} readingIndex={readingIndex} savedBand={savedBand}
-              pairedChecklistPresent={pairedChecklistPresent} /></td>
+              /></td>
           </tr>
         })}</tbody>
       </table>
@@ -1026,103 +1017,16 @@ function combineDetectorFindings(errors: ErrorDetail[], uncertainties: Uncertain
   return [...byKey.values()]
 }
 
-/** Shows paired outcomes separately from the per-recording detector summary below. */
-export function PairedChecklistSummary({ checklist, readingIndex }: {
-  checklist?: PairedChecklist | null
-  readingIndex?: number
-}) {
-  if (!checklist) return null
-  const calibrations = checklist.recordings.filter(recording => readingIndex === undefined || recording.reading_number === readingIndex)
-  return <section className="admin-paired-checklist" aria-label="Combined assessment and per-recording calibration">
-    <div className="admin-checklist-heading">
-      <div><h3>Combined assessment</h3><p>Each stable checklist example is counted once across the required recordings. The combined result stays the same when a reading filter is selected.</p></div>
-    </div>
-    {readingIndex !== undefined ? <p className="admin-result-details-notice">Reading {readingIndex} is selected. Combined outcomes still use every required recording; per-recording details below are filtered.</p> : null}
-    <div className="admin-table-scroll admin-paired-table-scroll" role="region" aria-label="Combined checklist examples" tabIndex={0}>
-      <table className="admin-table admin-paired-checklist-table">
-        <caption className="visually-hidden">Combined outcome for each stable checklist example, with engine and effective results per recording</caption>
-        <thead><tr><th scope="col">Check</th><th scope="col">Checklist example</th><th scope="col">Combined outcome</th><th scope="col">Recording outcomes and target provenance</th></tr></thead>
-        <tbody>{checklist.items.flatMap(item => item.examples.map(example => <tr key={`${item.item_id}:${example.example_id}`}>
-          <th scope="row"><strong>Item {item.item_id}</strong></th>
-          <td><strong>{example.source_text || 'Checklist example'}</strong>
-            <small>Example ID: <code>{example.example_id}</code></small>
-            <small>{example.scope === 'WHOLE_READING' ? 'Whole-reading check' : example.scope === 'GROUPED' ? 'Grouped example' : 'Occurrence example'}
-              {example.human_line_number == null ? '' : ` · Workbook line ${example.human_line_number}`}</small>
-          </td>
-          <td>{example.status == null
-            ? <span className="admin-evidence-status admin-evidence-not-applicable">Not paired · whole-reading score</span>
-            : <PairedStatus status={example.status} />}</td>
-          <td><PairedRecordingOutcomes example={example} readingIndex={readingIndex} /></td>
-        </tr>))}</tbody>
-      </table>
-    </div>
-    <section className="admin-paired-calibration" aria-label="Per-recording calibration">
-      <h4>Per-recording calibration</h4>
-      <p>These counts describe each recording’s evidence. Unresolved examples and affected rubric items are separate counts.</p>
-      {calibrations.length ? <div className="admin-table-scroll">
-        <table className="admin-table admin-paired-calibration-table">
-          <caption className="visually-hidden">Engine and remaining calibration counts for each recording</caption>
-          <thead><tr><th scope="col">Recording</th><th scope="col">Engine unresolved examples</th><th scope="col">Remaining unresolved examples</th>
-            <th scope="col">Engine affected items</th><th scope="col">Remaining affected items</th><th scope="col">Unsupported examples / items</th><th scope="col">Not applicable examples / items</th></tr></thead>
-          <tbody>{calibrations.map(recording => <tr key={recording.reading_number}>
-            <th scope="row">Reading {recording.reading_number}</th>
-            <td>{recording.engine_unresolved_examples}</td><td>{recording.remaining_unresolved_examples}</td>
-            <td>{recording.engine_affected_items}</td><td>{recording.remaining_affected_items}</td>
-            <td>{recording.unsupported_examples} / {recording.unsupported_items}</td>
-            <td>{recording.not_applicable_examples} / {recording.not_applicable_items}</td>
-          </tr>)}</tbody>
-        </table>
-      </div> : <p>No calibration details are available for this reading.</p>}
-    </section>
-  </section>
-}
-
-function PairedRecordingOutcomes({ example, readingIndex }: { example: PairedChecklistExample; readingIndex?: number }) {
-  const readings = example.readings.filter(reading => readingIndex === undefined || reading.reading_number === readingIndex)
-  if (!readings.length) return <p className="admin-checklist-unavailable">No recording outcome is available for the selected reading.</p>
-  return <ul className="admin-paired-recording-outcomes">{readings.map(reading => <li key={reading.reading_number}>
-    <strong>Reading {reading.reading_number}</strong>
-    <span><small>Engine</small> <PairedStatus status={reading.engine.status} /></span>
-    <span><small>Effective</small> <PairedStatus status={reading.effective.status} /></span>
-    {reading.engine.reason ? <small>Engine reason: {reading.engine.reason}</small> : null}
-    {reading.effective.reason ? <small>Effective reason: {reading.effective.reason}</small> : null}
-    {reading.engine.unsupported || reading.effective.unsupported ? <small>Unsupported detector evidence is retained as unresolved.</small> : null}
-    {reading.targets.length ? <ul className="admin-paired-targets">{reading.targets.map(target => <li key={target.target_occurrence_id}>
-      <strong>Target ID: <code>{target.target_occurrence_id}</code></strong>
-      <small>Engine finding: {target.engine_outcome}{target.engine_reason ? ` · ${target.engine_reason}` : ''}</small>
-      <small>Effective finding: {target.effective_outcome}{target.effective_reason ? ` · ${target.effective_reason}` : ''}</small>
-      {target.accepted_provenance.length ? <ul>{target.accepted_provenance.map((provenance, index) => <li key={`${provenance.source}:${provenance.review_id ?? provenance.artifact_sha256 ?? index}`}>
-        <small>Accepted evidence: {provenance.source === 'EXPERT_REVIEW' ? 'Expert review' : 'Azure recovery clip'}</small>
-        {provenance.review_id ? <small>Review ID: <code>{provenance.review_id}</code></small> : null}
-        {provenance.artifact_sha256 ? <small>Artifact SHA-256: <code>{provenance.artifact_sha256}</code></small> : null}
-      </li>)}</ul> : null}
-    </li>)}</ul> : null}
-  </li>)}</ul>
-}
-
-function PairedStatus({ status }: { status: PairedOutcome['status'] }) {
-  const modifier = status === 'CORRECT' ? 'correct'
-    : status === 'ERROR' ? 'error'
-    : status === 'UNRESOLVED' ? 'unresolved' : 'not-applicable'
-  const label = status === 'CORRECT' ? 'Correct' : status === 'ERROR' ? 'Error'
-    : status === 'UNRESOLVED' ? 'Unresolved' : 'Not applicable'
-  return <span className={`admin-evidence-status admin-evidence-${modifier}`}>{label}</span>
-}
-
-function PooledScoreExplanation({ itemId, isSpecial, summaries, requiredReadingIndices, readingIndex, savedBand, pairedChecklistPresent }: {
+function PooledScoreExplanation({ itemId, isSpecial, summaries, requiredReadingIndices, readingIndex, savedBand }: {
   itemId: number
   isSpecial: boolean
   summaries: Summary[]
   requiredReadingIndices: number[]
   readingIndex?: number
   savedBand: string | null | undefined
-  pairedChecklistPresent: boolean
 }) {
   const backendScore = summaries.find(summary => summary.whole_reading_score != null)?.whole_reading_score
   const explicitlyUnscored = summaries.find(summary => summary.item_status === 'UNSCORED')
-  if (pairedChecklistPresent && !isSpecial) {
-    return <p>Per-recording counts appear above. Review the Combined assessment section for the once-per-example cross-recording result.</p>
-  }
   if (explicitlyUnscored) {
     const reason = explicitlyUnscored.unscored_reason
     const reasonText = reason ? unscoredReasonLabel(reason) : 'the saved status is unscored, but no reason was recorded'

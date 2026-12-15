@@ -755,7 +755,6 @@ export interface components {
             next_cursor?: string | null;
             /** @description All scored checks below Perfect, including incidence-based checks. */
             non_perfect_items: components["schemas"]["NonPerfectScoredItem"][];
-            paired_checklist?: components["schemas"]["ReportPairedChecklist"] | null;
             readings: components["schemas"]["ResultReadingDetails"][];
             /**
              * @description Saved Azure clip recovery decisions for the report on the first page
@@ -1470,7 +1469,6 @@ export interface components {
             /** @description Absent on historical snapshots created before area aggregation. */
             areas?: components["schemas"]["ReportArea"][] | null;
             items: components["schemas"]["ReportItem"][];
-            paired_checklist?: components["schemas"]["ReportPairedChecklist"] | null;
             passage_content_hash: string;
             passage_id: string;
             passage_version: string;
@@ -1528,54 +1526,6 @@ export interface components {
         };
         /** @enum {string} */
         ReportItemStatus: "SCORED" | "UNSCORED";
-        /** @description Paired checklist outcomes and per-recording calibration for checklist v2. */
-        ReportPairedChecklist: {
-            items: components["schemas"]["ReportPairedItem"][];
-            recordings: components["schemas"]["ReportRecordingCalibration"][];
-        };
-        /** @description One stable checklist example across the required readings. */
-        ReportPairedExample: {
-            example_id: string;
-            /** Format: int32 */
-            human_line_number?: number | null;
-            /** Format: int32 */
-            item_id: number;
-            readings: components["schemas"]["ReportPairedReading"][];
-            scope: components["schemas"]["ReportChecklistScope"];
-            source_text: string;
-            status?: components["schemas"]["ReportChecklistStatus"] | null;
-        };
-        /** @description Paired examples grouped under one rubric item. */
-        ReportPairedItem: {
-            examples: components["schemas"]["ReportPairedExample"][];
-            /** Format: int32 */
-            item_id: number;
-        };
-        /** @description A typed checklist outcome and its explanation for one reading. */
-        ReportPairedOutcome: {
-            reason?: string | null;
-            status: components["schemas"]["ReportChecklistStatus"];
-            /** @description True when the unresolved result comes from an unsupported detector. */
-            unsupported: boolean;
-        };
-        /** @description Original and effective result for one checklist example in one recording. */
-        ReportPairedReading: {
-            effective: components["schemas"]["ReportPairedOutcome"];
-            engine: components["schemas"]["ReportPairedOutcome"];
-            /** Format: int32 */
-            reading_number: number;
-            target_occurrence_ids: string[];
-            targets: components["schemas"]["ReportPairedTarget"][];
-        };
-        /** @description Original and effective detector outcomes for one target occurrence. */
-        ReportPairedTarget: {
-            accepted_provenance: components["schemas"]["ReportAcceptedProvenance"][];
-            effective_outcome: components["schemas"]["ReportTargetOutcome"];
-            effective_reason?: string | null;
-            engine_outcome: components["schemas"]["ReportTargetOutcome"];
-            engine_reason?: string | null;
-            target_occurrence_id: string;
-        };
         /** @description Mock data only: nothing is read from or written to an assessment. */
         ReportPreviewRequest: {
             /**
@@ -1586,27 +1536,6 @@ export interface components {
             /** @example Example learner */
             learner_reference: string;
             report: components["schemas"]["AssessmentReport"];
-        };
-        /** @description Counts that keep unresolved evidence distinct from unsupported and excluded checks. */
-        ReportRecordingCalibration: {
-            /** Format: int32 */
-            engine_affected_items: number;
-            /** Format: int32 */
-            engine_unresolved_examples: number;
-            /** Format: int32 */
-            not_applicable_examples: number;
-            /** Format: int32 */
-            not_applicable_items: number;
-            /** Format: int32 */
-            reading_number: number;
-            /** Format: int32 */
-            remaining_affected_items: number;
-            /** Format: int32 */
-            remaining_unresolved_examples: number;
-            /** Format: int32 */
-            unsupported_examples: number;
-            /** Format: int32 */
-            unsupported_items: number;
         };
         /** @description Share link details visible to an authenticated center owner. */
         ReportShareLink: {
@@ -1779,27 +1708,9 @@ export interface components {
             expected_word_id?: string | null;
             reason: string;
         };
-        SharedChecklistExample: {
-            example_id: string;
-            /** Format: int32 */
-            human_line_number?: number | null;
-            scope: components["schemas"]["ReportChecklistScope"];
-            source_text: string;
-            status: components["schemas"]["ReportChecklistStatus"];
-        };
-        SharedChecklistItem: {
-            examples: components["schemas"]["SharedChecklistExample"][];
-            /** Format: int32 */
-            item_id: number;
-        };
         /** @description Safe report projection served without authentication to anyone with the link. */
         SharedReport: {
             areas?: components["schemas"]["ReportArea"][] | null;
-            /**
-             * @description Combined checklist results of a paired report. Recording-level evidence
-             *     and reviewer provenance are available through authenticated results.
-             */
-            combined_checklist?: components["schemas"]["SharedChecklistItem"][] | null;
             examples: components["schemas"]["BTreeMap"];
             generated_at: string;
             /** @description Item labels copied from the checked-in rubric CSV at share creation. */

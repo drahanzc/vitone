@@ -4,7 +4,6 @@ import { getLinkedAssessment } from './admin-api'
 import { AssessmentMonitor } from './AssessmentMonitor'
 import { AssessmentRerunButton } from './AssessmentRerunButton'
 import { AssessmentResultDetailsPanel } from './AssessmentResultDetails'
-import { ExpertReportComparison } from './ExpertReportComparison'
 import { useCenterAuth } from './center-auth-context'
 import { formatDate, statusName, statusStyle } from './assessment-utils'
 
@@ -52,7 +51,7 @@ export function AdminAssessmentMonitorPage() {
   return <main className="admin-page admin-monitor-page admin-assessment-monitor-page">
     <div className="admin-monitor-page-nav"><Link className="admin-text-link" to="/admin/monitor">← Monitor queue</Link></div>
     <section className="admin-page-heading">
-      <div><h1>Assessment monitor</h1><p>Inspect processing checkpoints, saved readings, and report findings. Status refreshes every five seconds.</p></div>
+      <div><h1>Assessment monitor</h1><p>Inspect processing checkpoints and report findings. Status refreshes every five seconds.</p></div>
       <button type="button" className="admin-outline-button" onClick={() => setRefresh(value => value + 1)}>Refresh now</button>
     </section>
     {error && <p className="admin-error-banner" role="alert">{error}</p>}
@@ -71,14 +70,9 @@ export function AdminAssessmentMonitorPage() {
       </section>
       {notice ? <p className="admin-monitor-notice" role="status">{notice}</p> : null}
       <AssessmentMonitor key={`${current.id}-${current.status}`} expanded item={{ ...current, headline: [] }} detail={current} session={session} updateSession={updateSession} onQueued={() => setRefresh(value => value + 1)} />
-      <section className="admin-panel admin-monitor-readings">
-        <div className="admin-panel-heading"><div><h2>Saved readings</h2><p>Recording clips available for processing</p></div></div>
-        {current.readings.length ? <ul>{current.readings.map(reading => <li key={reading.reading_index}>Reading {reading.reading_index} <span>{(reading.duration_ms / 1000).toFixed(1)} seconds</span></li>)}</ul> : <p className="admin-monitor-empty">No reading clips have been saved yet.</p>}
-      </section>
-      {current.status === 'COMPLETED' ? <>
-        <ExpertReportComparison key={`expert-${current.id}`} assessmentId={current.id} learnerReference={current.learner_reference} session={session} updateSession={updateSession} />
-        <AssessmentResultDetailsPanel key={current.id} assessmentId={current.id} learnerReference={current.learner_reference} session={session} updateSession={updateSession} />
-      </> : <section className="admin-panel admin-monitor-report-unavailable" aria-live="polite">
+      {current.status === 'COMPLETED'
+        ? <AssessmentResultDetailsPanel key={current.id} assessmentId={current.id} learnerReference={current.learner_reference} session={session} updateSession={updateSession} />
+        : <section className="admin-panel admin-monitor-report-unavailable" aria-live="polite">
         <h2>Report findings</h2>
         <p>{current.status === 'FAILED' ? 'A completed report is not available for this assessment.' : 'Findings are available after processing completes.'}</p>
       </section>}

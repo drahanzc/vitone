@@ -363,7 +363,7 @@
 .admin-result-actions { display: grid; justify-items: start; gap: 6px; }
 .admin-result-actions-four { grid-template-columns: repeat(2, max-content); align-items: center; }
 .admin-monitor-page { display: grid; align-content: start; gap: 20px; }
-.admin-monitor-summary, .admin-monitor-steps, .admin-monitor-readings { padding: 24px; }
+.admin-monitor-summary, .admin-monitor-steps { padding: 24px; }
 .admin-monitor-summary, .admin-monitor-steps-heading, .admin-checkpoint-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .admin-monitor-summary { flex-wrap: wrap; }
 .admin-monitor-overview-controls { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 18px; }
@@ -388,18 +388,9 @@
 .admin-monitor-report-unavailable h2 { margin: 0 0 8px; font-size: 18px; }
 .admin-monitor-report-unavailable p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .admin-result-details-panel { min-width: 0; padding: 24px; }
-.admin-expert-comparison { display: grid; min-width: 0; gap: 16px; padding: 24px; }
-.admin-expert-comparison-help, .admin-expert-comparison-caveat { max-width: 1100px; margin: 0; color: #606a79; font-size: 13px; line-height: 1.6; }
-.admin-expert-comparison-upload { display: grid; justify-items: start; gap: 8px; color: #424b5a; font-size: 13px; font-weight: 600; }
-.admin-expert-comparison-upload input { max-width: 100%; font: inherit; font-weight: 400; }
-.admin-expert-comparison-summary { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 12px; border-radius: 10px; background: #f5f7fb; color: #424b5a; font-size: 12px; }
-.admin-expert-comparison-table { min-width: 1250px; }
-.admin-expert-comparison-table th, .admin-expert-comparison-table td { vertical-align: top; white-space: normal; }
-.admin-expert-comparison-table tbody th { color: var(--ink); text-align: left; }
 .admin-expert-occurrences { margin: 8px 0 0; padding-left: 18px; }
 .admin-expert-occurrences li { margin: 0 0 8px; line-height: 1.45; }
 .admin-expert-occurrences small { display: block; margin-top: 3px; color: #606a79; }
-.admin-expert-comparison-table details summary { cursor: pointer; margin-top: 6px; color: #4b607d; font-weight: 600; }
 .admin-monitor-summary h2 { margin: 0; color: var(--ink); font-size: 18px; }
 .admin-monitor-summary p, .admin-monitor-help, .admin-monitor-empty { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .admin-monitor-summary .admin-monitor-id { overflow-wrap: anywhere; font-size: 12px; }
@@ -413,9 +404,6 @@
 .admin-checkpoint-heading strong { color: var(--ink); font-size: 14px; }
 .admin-checkpoint-list li p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .admin-checkpoint-list li .admin-checkpoint-error { color: #a93b3b; }
-.admin-monitor-readings ul { padding: 0; margin: 16px 0 0; list-style: none; }
-.admin-monitor-readings li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #e9edf3; color: var(--ink); font-size: 13px; }
-.admin-monitor-readings li span { color: var(--muted); }
 .admin-rerun-action { width: max-content; max-width: 240px; white-space: normal; }
 .admin-rerun-trigger, .admin-rerun-confirm-button, .admin-rerun-cancel { min-height: 32px; padding: 6px 10px; border: 1px solid #dce5f3; border-radius: 8px; background: #f7f9ff; color: var(--blue); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .admin-rerun-trigger:hover, .admin-rerun-cancel:hover:not(:disabled) { border-color: #b9cbed; background: #edf3ff; }
@@ -469,22 +457,6 @@
 .admin-checklist-matrix td:last-child { min-width: 250px; }
 .admin-checklist-matrix-scroll { border: 1px solid #e5eaf2; border-radius: 8px; }
 .admin-checklist-matrix-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.admin-paired-checklist { margin: 16px 0 24px; padding: 14px; border: 1px solid #dbe5f4; border-radius: 10px; background: #f9fbff; }
-.admin-paired-checklist h3, .admin-paired-calibration h4 { margin: 0 0 6px; font-size: 16px; }
-.admin-paired-checklist p { margin: 0 0 10px; color: #606a79; font-size: 12px; line-height: 1.5; }
-.admin-paired-table-scroll, .admin-paired-calibration .admin-table-scroll { border: 1px solid #e5eaf2; border-radius: 8px; }
-.admin-paired-checklist-table { min-width: 1120px; }
-.admin-paired-checklist-table th, .admin-paired-checklist-table td { min-width: 170px; max-width: 420px; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
-.admin-paired-checklist-table td small, .admin-paired-calibration-table td small { display: block; margin-top: 5px; color: #606a79; font-size: 11px; line-height: 1.45; }
-.admin-paired-checklist-table code, .admin-paired-recording-outcomes code { overflow-wrap: anywhere; font-size: 10px; }
-.admin-paired-recording-outcomes, .admin-paired-targets { margin: 0; padding-left: 18px; }
-.admin-paired-recording-outcomes > li + li, .admin-paired-targets > li + li { margin-top: 10px; }
-.admin-paired-recording-outcomes > li > strong, .admin-paired-recording-outcomes > li > span, .admin-paired-recording-outcomes > li > small,
-.admin-paired-targets > li > strong, .admin-paired-targets > li > small { display: block; margin-top: 5px; }
-.admin-paired-recording-outcomes > li > span small { display: inline; margin-right: 5px; }
-.admin-paired-calibration { margin-top: 16px; }
-.admin-paired-calibration-table { min-width: 1000px; }
-.admin-paired-calibration-table th, .admin-paired-calibration-table td { white-space: normal; vertical-align: top; }
 .admin-checklist-reading-evidence p { margin: 0 0 6px; font-size: 12px; line-height: 1.5; }
 .admin-checklist-reading-evidence p + p { color: #606a79; }
 .admin-checklist-unavailable { color: #765315 !important; }

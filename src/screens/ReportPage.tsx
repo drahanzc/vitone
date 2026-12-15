@@ -12,7 +12,6 @@ import {
 } from '../student-api'
 import { PASSAGE_ART, type ReportTab, errorMessage } from '../app/types'
 import { Mascot, MessageScreen, StudentHeader } from '../components/StudentChrome'
-import type { PairedChecklistExample, PairedChecklistItem } from '../paired-checklist'
 
 function reportCategory(item: ReportItem): 'sounds' | 'intonation' | 'stress' {
   if (item.item_id >= 56 && item.item_id <= 63) return 'intonation'
@@ -66,24 +65,12 @@ function hasLowerConfidenceLinkingBreakBasis(item: ReportItem): boolean {
   return 'assessment_basis' in item && item.assessment_basis === LOWER_CONFIDENCE_LINKING_BREAK_BASIS
 }
 
-export function ReportItemCard({ item, pairedItem, pairedChecklistAvailable = false }: {
-  item: ReportItem
-  pairedItem?: PairedChecklistItem
-  pairedChecklistAvailable?: boolean
-}) {
+export function ReportItemCard({ item }: { item: ReportItem }) {
   const isProvisionalSentenceStress = hasProvisionalSentenceStressBasis(item)
   const hasProxyBasis = hasLowerConfidenceLinkingBreakBasis(item)
   const policyNotValidated = hasProxyBasis && item.status === 'UNSCORED'
     && item.blocking_targets?.some(blocker => UNVALIDATED_LINKING_BREAK_REASONS.has(blocker.reason))
   const coverage = item.evidence_coverage
-  const pairedBlockers = pairedItem?.examples.filter(example => example.status === 'UNRESOLVED').map(example => ({
-      key: example.example_id,
-      reading: null,
-      location: example.human_line_number === null ? 'Checklist example' : `Workbook line ${example.human_line_number}`,
-      text: example.source_text,
-      reason: example.readings.find(reading => reading.effective.status === 'UNRESOLVED')?.effective.reason ?? null,
-      targets: [...new Set(example.readings.flatMap(reading => reading.target_occurrence_ids))],
-    })) ?? []
   const legacyChecklistBlockers = item.checklist_examples?.filter(example => example.status === 'UNRESOLVED').map(example => ({
       key: `${example.reading_number}:${example.example_id}`,
       reading: example.reading_number,
@@ -92,9 +79,7 @@ export function ReportItemCard({ item, pairedItem, pairedChecklistAvailable = fa
       reason: example.reason,
       targets: example.target_occurrence_ids,
     })) ?? []
-  const savedBlockers = pairedChecklistAvailable
-    ? pairedBlockers
-    : legacyChecklistBlockers.length
+  const savedBlockers = legacyChecklistBlockers.length
       ? legacyChecklistBlockers
       : (item.blocking_targets ?? []).map((blocker, index) => ({
       key: `${blocker.reading_number}:${blocker.target_occurrence_id}:${index}`,
@@ -114,10 +99,7 @@ export function ReportItemCard({ item, pairedItem, pairedChecklistAvailable = fa
       {hasProxyBasis ? <p className="item-detail assessment-basis-note">
         Lower-confidence linking-break proxy. This result does not confirm a physiological glottal stop.
       </p> : null}
-      {pairedChecklistAvailable
-        ? pairedItem ? <PairedChecklistCoverage examples={pairedItem.examples} /> : null
-        : coverage ? <p className="item-detail coverage-note"><strong>Checklist coverage:</strong> {coverage.correct + coverage.error} of {coverage.applicable} applicable examples resolved · {coverage.correct} correct · {coverage.error} errors · {coverage.unresolved} unresolved · {coverage.not_applicable} not applicable of {coverage.expected} expected.</p> : null}
-      {pairedChecklistAvailable && pairedItem ? <PairedChecklistExamples itemId={item.item_id} examples={pairedItem.examples} /> : null}
+      {coverage ? <p className="item-detail coverage-note"><strong>Checklist coverage:</strong> {coverage.correct + coverage.error} of {coverage.applicable} applicable examples resolved · {coverage.correct} correct · {coverage.error} errors · {coverage.unresolved} unresolved · {coverage.not_applicable} not applicable of {coverage.expected} expected.</p> : null}
       {item.status === 'UNSCORED' ? (
         <div className="item-detail">
           <p>{unscoredReasonText[item.unscored_reason || ''] || 'This item could not be assessed.'}</p>
@@ -136,46 +118,6 @@ export function ReportItemCard({ item, pairedItem, pairedChecklistAvailable = fa
       )}
     </article>
   )
-}
-
-function PairedChecklistCoverage({ examples }: { examples: PairedChecklistExample[] }) {
-  const combined = examples.filter(example => example.status != null)
-  const correct = combined.filter(example => example.status === 'CORRECT').length
-  const errors = combined.filter(example => example.status === 'ERROR').length
-  const unresolved = combined.filter(example => example.status === 'UNRESOLVED').length
-  const notApplicable = combined.filter(example => example.status === 'NOT_APPLICABLE').length
-  const applicable = correct + errors + unresolved
-  if (combined.length === 0) return <p className="item-detail coverage-note">No occurrence-level paired checklist examples apply to this item.</p>
-  return <p className="item-detail coverage-note"><strong>Combined checklist coverage:</strong> {correct + errors} of {applicable} applicable examples resolved · {correct} correct · {errors} errors · {unresolved} unresolved · {notApplicable} not applicable.</p>
-}
-
-function PairedChecklistExamples({ itemId, examples }: { itemId: number; examples: PairedChecklistExample[] }) {
-  if (!examples.length) return null
-  return <details className="report-paired-examples">
-    <summary>Combined examples ({examples.length})</summary>
-    <ul>{examples.map(example => <li key={`${itemId}:${example.example_id}`}>
-      <span className={`report-paired-status report-paired-${(example.status ?? 'whole-reading').toLowerCase().replace('_', '-')}`}>
-        {example.status != null ? checklistStatusLabel(example.status) : 'Whole-reading result'}
-      </span>
-      <strong>{example.source_text || 'Checklist example'}</strong>
-      <small>Example ID: {example.example_id}{example.human_line_number == null ? '' : ` · Workbook line ${example.human_line_number}`}</small>
-      {example.scope === 'WHOLE_READING'
-        ? <small>Whole-reading checks are scored with their own reading-level rule and are not paired as word occurrences.</small>
-        : example.readings.map(reading => <small key={reading.reading_number}>
-          Reading {reading.reading_number}: engine {checklistStatusLabel(reading.engine.status).toLowerCase()} · effective {checklistStatusLabel(reading.effective.status).toLowerCase()}
-          {reading.effective.reason ? ` · ${reading.effective.reason}` : ''}
-        </small>)}
-    </li>)}</ul>
-  </details>
-}
-
-function checklistStatusLabel(status: NonNullable<PairedChecklistExample['status']>): string {
-  switch (status) {
-    case 'CORRECT': return 'Correct'
-    case 'ERROR': return 'Error'
-    case 'UNRESOLVED': return 'Unresolved'
-    case 'NOT_APPLICABLE': return 'Not applicable'
-  }
 }
 
 export function ReportStrengthItem({ item }: { item: ReportItem }) {
@@ -297,8 +239,6 @@ export function ReportPage() {
   }
 
   const items = [...report.content.items].sort((a, b) => a.item_id - b.item_id)
-  const pairedChecklist = report.content.paired_checklist ?? null
-  const pairedItemsById = new Map((pairedChecklist?.items ?? []).map(item => [item.item_id, item]))
   const grouped = {
     sounds: items.filter(item => reportCategory(item) === 'sounds'),
     intonation: items.filter(item => reportCategory(item) === 'intonation'),
@@ -389,16 +329,14 @@ export function ReportPage() {
                 <h2>{tab === 'sounds' ? 'Sounds & endings' : tab === 'intonation' ? 'Intonation' : 'Stress & rhythm'}</h2>
                 <p>Each result is shown with its assessment band. Items without enough evidence include the reason they could not be scored.</p>
               </div>
-              {currentItems.length ? <div className="report-item-grid">{currentItems.map(item => <ReportItemCard item={item} pairedItem={pairedItemsById.get(item.item_id)}
-                pairedChecklistAvailable={pairedChecklist !== null} key={item.item_id} />)}</div> : <div className="empty-report"><h3>No items in this section</h3><p>This report does not include any items for this section.</p></div>}
+              {currentItems.length ? <div className="report-item-grid">{currentItems.map(item => <ReportItemCard item={item} key={item.item_id} />)}</div> : <div className="empty-report"><h3>No items in this section</h3><p>This report does not include any items for this section.</p></div>}
             </section>
           )}
 
           {tab === 'overview' ? (
             <section className="detail-section overview-items">
               <div className="detail-intro"><h2>Assessment details</h2><p>View the band for every item included in this report.</p></div>
-              <div className="report-item-grid">{items.map(item => <ReportItemCard item={item} pairedItem={pairedItemsById.get(item.item_id)}
-                pairedChecklistAvailable={pairedChecklist !== null} key={item.item_id} />)}</div>
+              <div className="report-item-grid">{items.map(item => <ReportItemCard item={item} key={item.item_id} />)}</div>
             </section>
           ) : null}
           <p className="report-footnote">This report shows the results available for this assessment. An unscored item means the system did not have enough supported evidence to assign a band.</p>

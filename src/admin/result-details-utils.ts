@@ -20,7 +20,6 @@ export function mergeResultDetailsPage(current: ResultDetailsWithRecoveryProgres
   return {
     ...page,
     item_summaries: current.item_summaries ?? page.item_summaries,
-    paired_checklist: current.paired_checklist ?? page.paired_checklist,
     recovery_decisions: current.recovery_decisions ?? page.recovery_decisions,
     recovery_progress: current.recovery_progress ?? page.recovery_progress,
     errors: [...current.errors.filter(row => !incoming.has(resultDetailKey(row))), ...page.errors],

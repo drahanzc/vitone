@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCalibrationRun, getCalibrationRunPdf, getCalibrationRuns, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, type CenterSession } from '../src/admin/admin-api'
+import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCalibrationRegeneration, getCalibrationRun, getCalibrationRunPdf, getCalibrationRuns, startCalibrationRegeneration, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, type CenterSession } from '../src/admin/admin-api'
 
 const session: CenterSession = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000 }
 const originalFetch = globalThis.fetch
@@ -26,6 +26,24 @@ test('reads calibration pages and details with bearer auth, no caching, and enco
   expect(await getCalibrationRuns(session, () => {}, 'cursor+/', abort.signal)).toEqual({ runs: [], next_cursor: null })
   await expect(getCalibrationRun(session, () => {}, 'run/id', abort.signal)).rejects.toThrow('Calibration run not found.')
   expect(paths).toHaveLength(2)
+})
+
+test('starts calibration regeneration with a POST and reads its progress uncached', async () => {
+  const calls: Array<{ path: string; method: string | undefined; cache: RequestCache | undefined }> = []
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    calls.push({ path: url.pathname, method: init?.method, cache: init?.cache })
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer access')
+    if (url.pathname.endsWith('/regenerate')) return Response.json({ requested: 21, skipped: 0 }, { status: 202 })
+    return Response.json({ total: 21, in_progress: 3, failed: 0, last_regenerated_at: null, engine_build_sha256: 'a'.repeat(64) })
+  }) as typeof fetch
+
+  expect(await startCalibrationRegeneration(session, () => {})).toEqual({ requested: 21, skipped: 0 })
+  expect((await getCalibrationRegeneration(session, () => {})).in_progress).toBe(3)
+  expect(calls).toEqual([
+    { path: '/api/calibration/regenerate', method: 'POST', cache: undefined },
+    { path: '/api/calibration/regeneration', method: undefined, cache: 'no-store' },
+  ])
 })
 
 test('loads the selected calibration PDF as an authenticated, uncached blob', async () => {

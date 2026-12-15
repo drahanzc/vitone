@@ -123,3 +123,8 @@
 @media (prefers-reduced-motion: reduce) {
   .calibration-page *, .calibration-page *::before, .calibration-page *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.calibration-regenerate { padding: 19px 20px 16px; }
+.calibration-regenerate .calibration-section-heading p { max-width: 70ch; }
+.calibration-regenerate-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.calibration-regenerate .admin-error-banner, .calibration-regenerate .calibration-evidence-note, .calibration-regenerate .calibration-state { margin-top: 12px; }

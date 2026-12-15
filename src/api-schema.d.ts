@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/calibration/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["regenerate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calibration/regeneration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["regeneration_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calibration/runs": {
         parameters: {
             query?: never;
@@ -800,6 +832,41 @@ export interface components {
             /** Format: int32 */
             r2_unresolved: number;
             status: components["schemas"]["ReportItemStatus"];
+        };
+        /** @description Result of asking for a regeneration of every saved calibration run. */
+        CalibrationRegenerationQueued: {
+            /**
+             * Format: int32
+             * @description Runs queued for rescoring from saved results.
+             */
+            requested: number;
+            /**
+             * Format: int32
+             * @description Runs that could not be queued (for example because saved results are incomplete).
+             */
+            skipped: number;
+        };
+        /** @description Progress of the latest regeneration. */
+        CalibrationRegenerationStatus: {
+            /** @description SHA-256 of the running engine executable, recorded on regenerated runs. */
+            engine_build_sha256: string;
+            /**
+             * Format: int32
+             * @description Runs whose rescore failed or whose new report could not be re-pinned.
+             */
+            failed: number;
+            /**
+             * Format: int32
+             * @description Runs queued or being rescored; they are hidden from the run list meanwhile.
+             */
+            in_progress: number;
+            /** @description Most recent time any run was regenerated. */
+            last_regenerated_at?: string | null;
+            /**
+             * Format: int32
+             * @description Saved calibration runs eligible for regeneration.
+             */
+            total: number;
         };
         /** @description One saved report plus its checklist example projection, without raw evidence. */
         CalibrationRunDetail: {
@@ -1770,6 +1837,91 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    regenerate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved runs queued for rescoring from their saved engine results; no Azure request is made */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationRegenerationQueued"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Calibration browsing is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A regeneration is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    regeneration_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Regeneration progress; response is no-store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationRegenerationStatus"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Calibration browsing is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_runs: {
         parameters: {
             query?: {

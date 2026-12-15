@@ -17,6 +17,8 @@ export type AssessmentPage = components['schemas']['AssessmentPage']
 export type CalibrationRunPage = components['schemas']['CalibrationRunPage']
 export type CalibrationRunSummary = components['schemas']['CalibrationRunSummary']
 export type CalibrationRunDetail = components['schemas']['CalibrationRunDetail']
+export type CalibrationRegenerationQueued = components['schemas']['CalibrationRegenerationQueued']
+export type CalibrationRegenerationStatus = components['schemas']['CalibrationRegenerationStatus']
 export type CreateLinkRequest = components['schemas']['CreateLinkRequest']
 export type AssessmentResultDetails = components['schemas']['AssessmentResultDetails']
 export type RecoveryPreflightTarget = components['schemas']['RecoveryPreflightTarget']
@@ -202,6 +204,22 @@ export function getCalibrationRun(
   signal?: AbortSignal,
 ): Promise<CalibrationRunDetail> {
   return centerRequest('/api/calibration/runs/' + encodeURIComponent(id), session, onSessionChange, { cache: 'no-store', signal })
+}
+
+/** Queues an in-place rescore of every saved run from its saved results. Makes no Azure request. */
+export function startCalibrationRegeneration(
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+): Promise<CalibrationRegenerationQueued> {
+  return centerRequest('/api/calibration/regenerate', session, onSessionChange, { method: 'POST' })
+}
+
+export function getCalibrationRegeneration(
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  signal?: AbortSignal,
+): Promise<CalibrationRegenerationStatus> {
+  return centerRequest('/api/calibration/regeneration', session, onSessionChange, { cache: 'no-store', signal })
 }
 
 export async function getCalibrationRunPdf(

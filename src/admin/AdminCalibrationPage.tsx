@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  getCalibrationRegeneration,
   getCalibrationRun,
   getCalibrationRunPdf,
   getCalibrationRuns,
+  startCalibrationRegeneration,
+  type CalibrationRegenerationStatus,
   type CalibrationRunDetail,
   type CalibrationRunPage,
   type CalibrationRunSummary,
@@ -187,7 +190,7 @@ export function CalibrationRunAnalysis({
       <p className="calibration-evidence-note">
         {run.not_independent
           ? 'This saved run is evidence from its recorded source, not an independent validation sample or a live scoring rerun.'
-          : 'This read-only view reports the saved calibration snapshot; it does not rerun scoring or change assessment data.'}
+          : 'This view reports the saved calibration snapshot. It changes only when you regenerate from saved results, which makes no Azure request.'}
       </p>
       <div className="calibration-metrics" aria-label="Unresolved counts by reading">
         <RunMetric label="Reading 1 unresolved" value={countLabel(run.r1_unresolved)} help="Saved reading-level unresolved count" />
@@ -277,6 +280,46 @@ export function CalibrationRunAnalysis({
   </div>
 }
 
+const REGENERATION_POLL_MS = 3000
+
+/** Rescores every saved run in place from its saved Azure results. No Azure request is made. */
+export function CalibrationRegeneratePanel({ status, busy, error, confirming, onAsk, onCancel, onConfirm }: {
+  status: CalibrationRegenerationStatus | null
+  busy: boolean
+  error: string
+  confirming: boolean
+  onAsk: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const inProgress = status?.in_progress ?? 0
+  const failed = status?.failed ?? 0
+  const total = status?.total ?? 0
+  return <section className="admin-panel calibration-regenerate" aria-labelledby="calibration-regenerate-heading">
+    <div className="calibration-section-heading">
+      <div>
+        <h2 id="calibration-regenerate-heading">Regenerate from saved results</h2>
+        <p>Rescores {total ? `all ${total} saved runs` : 'the saved runs'} in place with the current engine, using the Azure responses already stored in the database. No Azure request is made. Each run is hidden while it is rescored, then re-pinned to the new report and engine build.</p>
+      </div>
+      {confirming
+        ? <div className="calibration-regenerate-actions">
+          <button type="button" className="admin-primary-button" onClick={onConfirm} disabled={busy}>Confirm regenerate</button>
+          <button type="button" className="admin-outline-button" onClick={onCancel} disabled={busy}>Cancel</button>
+        </div>
+        : <button type="button" className="admin-outline-button" onClick={onAsk} disabled={busy || inProgress > 0 || !status}>
+          {inProgress > 0 ? 'Regenerating…' : failed > 0 ? 'Retry regeneration' : 'Regenerate calibration'}
+        </button>}
+    </div>
+    {confirming ? <p className="calibration-evidence-note" role="alert">
+      This replaces the saved reports for {total || 'all'} runs with reports from the current engine and changes their recorded engine build. The previous reports are not kept.
+    </p> : null}
+    {inProgress > 0 ? <p className="calibration-state" role="status">{inProgress} {inProgress === 1 ? 'run is' : 'runs are'} being rescored…</p> : null}
+    {failed > 0 ? <p className="admin-error-banner" role="alert">{failed} {failed === 1 ? 'run' : 'runs'} could not be regenerated and stay hidden until a retry succeeds.</p> : null}
+    {error ? <p className="admin-error-banner" role="alert">{error}</p> : null}
+    {status?.last_regenerated_at ? <p className="calibration-comparison-note">Last regenerated {formatDate(status.last_regenerated_at)} · engine build <code>{status.engine_build_sha256}</code></p> : null}
+  </section>
+}
+
 export function AdminCalibrationPage() {
   const { session, updateSession } = useCenterAuth()
   const [runs, setRuns] = useState<CalibrationRunSummary[]>([])
@@ -293,6 +336,46 @@ export function AdminCalibrationPage() {
     error: string
   } | null>(null)
   const [detailAttempt, setDetailAttempt] = useState(0)
+  const [regeneration, setRegeneration] = useState<CalibrationRegenerationStatus | null>(null)
+  const [regenerationBusy, setRegenerationBusy] = useState(false)
+  const [regenerationError, setRegenerationError] = useState('')
+  const [confirmingRegeneration, setConfirmingRegeneration] = useState(false)
+  const [regenerationPoll, setRegenerationPoll] = useState(0)
+  const wasRegenerating = useRef(false)
+
+  useEffect(() => {
+    if (!session) return
+    const controller = new AbortController()
+    getCalibrationRegeneration(session, updateSession, controller.signal)
+      .then(value => { if (!controller.signal.aborted) setRegeneration(value) })
+      .catch(cause => {
+        if (!controller.signal.aborted) setRegenerationError(cause instanceof Error ? cause.message : 'Regeneration status could not be loaded.')
+      })
+    return () => controller.abort()
+  }, [session, updateSession, regenerationPoll])
+
+  const regenerating = (regeneration?.in_progress ?? 0) > 0
+  useEffect(() => {
+    if (regenerating) {
+      wasRegenerating.current = true
+      const timer = window.setTimeout(() => setRegenerationPoll(value => value + 1), REGENERATION_POLL_MS)
+      return () => window.clearTimeout(timer)
+    }
+    if (wasRegenerating.current) {
+      wasRegenerating.current = false
+      refresh()
+    }
+  }, [regenerating, regenerationPoll]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function confirmRegeneration() {
+    if (!session) return
+    setRegenerationBusy(true)
+    setRegenerationError('')
+    startCalibrationRegeneration(session, updateSession)
+      .then(() => { setConfirmingRegeneration(false); setRegenerationPoll(value => value + 1) })
+      .catch(cause => setRegenerationError(cause instanceof Error ? cause.message : 'Regeneration could not be started.'))
+      .finally(() => setRegenerationBusy(false))
+  }
 
   useEffect(() => {
     if (!session) return
@@ -374,8 +457,8 @@ export function AdminCalibrationPage() {
 
   return <main className="admin-page calibration-page">
     <section className="admin-page-heading">
-      <div><p className="admin-eyebrow">ADMINISTRATION · READ ONLY</p><h1>Calibration runs</h1>
-        <p>Review saved calibration evidence, compare compatible run outcomes, and inspect exact examples without changing source records.</p></div>
+      <div><p className="admin-eyebrow">ADMINISTRATION</p><h1>Calibration runs</h1>
+        <p>Review saved calibration evidence, compare compatible run outcomes, and inspect exact examples. Source audio and Azure responses are never changed.</p></div>
       <button type="button" className="admin-outline-button" onClick={refresh} disabled={!session || runLoading}>
         {runLoading ? 'Loading…' : 'Refresh runs'}
       </button>
@@ -385,6 +468,10 @@ export function AdminCalibrationPage() {
       <span className="calibration-notice-mark" aria-hidden="true">i</span>
       <p><strong>Saved evidence is not automatically independent.</strong> A run marked non-independent reflects saved source evidence, not an independent validation sample. Comparisons use only compatible runs already loaded here.</p>
     </aside>
+
+    <CalibrationRegeneratePanel status={regeneration} busy={regenerationBusy} error={regenerationError}
+      confirming={confirmingRegeneration} onAsk={() => setConfirmingRegeneration(true)}
+      onCancel={() => setConfirmingRegeneration(false)} onConfirm={confirmRegeneration} />
 
     <section className="admin-panel calibration-run-list" aria-labelledby="calibration-list-heading">
       <div className="calibration-list-heading">

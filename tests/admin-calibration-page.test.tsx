@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   CalibrationPdfButton,
+  CalibrationRegeneratePanel,
   CalibrationRunAnalysis,
   CalibrationRunPicker,
   AdminCalibrationPage,
 } from '../src/admin/AdminCalibrationPage'
-import type { CalibrationRunDetail, CalibrationRunSummary } from '../src/admin/admin-api'
+import type { CalibrationRegenerationStatus, CalibrationRunDetail, CalibrationRunSummary } from '../src/admin/admin-api'
 import { CenterAuthContext } from '../src/admin/center-auth-context'
 
 const item = (overrides: Record<string, unknown> = {}) => ({
@@ -171,7 +172,7 @@ test('null paired status for a whole-reading example is shown as not applicable'
   expect(html).toContain('Reading 1 unresolved</span><strong>0</strong>')
 })
 
-test('calibration page uses center auth and presents the read-only workspace while loading', () => {
+test('calibration page uses center auth and presents the workspace while loading', () => {
   const html = renderToStaticMarkup(<CenterAuthContext.Provider value={auth}>
     <AdminCalibrationPage />
   </CenterAuthContext.Provider>)
@@ -179,4 +180,43 @@ test('calibration page uses center auth and presents the read-only workspace whi
   expect(html).toContain('<h1>Calibration runs</h1>')
   expect(html).toContain('saved calibration evidence')
   expect(html).toContain('Loading saved calibration runs…')
+})
+
+const regenerationStatus = (overrides: Partial<CalibrationRegenerationStatus> = {}): CalibrationRegenerationStatus => ({
+  total: 21,
+  in_progress: 0,
+  failed: 0,
+  last_regenerated_at: null,
+  engine_build_sha256: 'b'.repeat(64),
+  ...overrides,
+})
+
+const noop = () => {}
+
+test('regenerate panel says no Azure request is made and asks for confirmation before replacing reports', () => {
+  const idle = renderToStaticMarkup(<CalibrationRegeneratePanel status={regenerationStatus()} busy={false} error=""
+    confirming={false} onAsk={noop} onCancel={noop} onConfirm={noop} />)
+  expect(idle).toContain('Regenerate calibration')
+  expect(idle).toContain('No Azure request is made')
+  expect(idle).not.toContain('Confirm regenerate')
+
+  const confirming = renderToStaticMarkup(<CalibrationRegeneratePanel status={regenerationStatus()} busy={false} error=""
+    confirming onAsk={noop} onCancel={noop} onConfirm={noop} />)
+  expect(confirming).toContain('Confirm regenerate')
+  expect(confirming).toContain('Cancel')
+  expect(confirming).toContain('previous reports are not kept')
+})
+
+test('regenerate panel locks while runs are rescored and reports failures and the last build', () => {
+  const working = renderToStaticMarkup(<CalibrationRegeneratePanel status={regenerationStatus({ in_progress: 4 })} busy={false}
+    error="" confirming={false} onAsk={noop} onCancel={noop} onConfirm={noop} />)
+  expect(working).toContain('Regenerating…')
+  expect(working).toContain('4 runs are being rescored')
+  expect(working).toContain('disabled')
+
+  const failed = renderToStaticMarkup(<CalibrationRegeneratePanel status={regenerationStatus({ failed: 1, last_regenerated_at: '2025-04-03T10:00:00Z' })}
+    busy={false} error="" confirming={false} onAsk={noop} onCancel={noop} onConfirm={noop} />)
+  expect(failed).toContain('Retry regeneration')
+  expect(failed).toContain('1 run could not be regenerated')
+  expect(failed).toContain('b'.repeat(64))
 })

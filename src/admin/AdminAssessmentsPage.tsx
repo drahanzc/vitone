@@ -71,7 +71,7 @@ export function AdminAssessmentsPage() {
               </select>
             </>
           ) : null}
-          {/* <button
+          <button
             className="admin-primary-button"
             type="button"
             disabled={!passages.length}
@@ -79,7 +79,7 @@ export function AdminAssessmentsPage() {
               const passage = passages.find(item => item.passage_id === selectedPassageId) || passages[0]
               if (passage) setSelectedPassage(passage)
             }}
-          >Create assessment <Icon name="arrow" /></button> */}
+          >Create assessment <Icon name="arrow" /></button>
         </div>
       </section>
       {error ? <div className="admin-error-banner" role="alert">{error}</div> : null}

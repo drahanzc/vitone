@@ -449,6 +449,19 @@ export function rerunAssessment(
   })
 }
 
+/** Cuts a short clip for one finding, asks Azure, saves the reply and rebuilds the report. */
+export function recoverFinding(
+  assessmentId: string,
+  finding: { reading_number: number; item_id: number; target_occurrence_id: string },
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+): Promise<components['schemas']['Assessment']> {
+  return centerRequest(`/assessments/${encodeURIComponent(assessmentId)}/recover-finding`, session, onSessionChange, {
+    method: 'POST',
+    body: JSON.stringify(finding),
+  })
+}
+
 export function retryAssessment(
   assessmentId: string,
   session: CenterSession,

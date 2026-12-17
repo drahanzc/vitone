@@ -25,7 +25,15 @@ function bandClass(band: string): string {
 }
 
 /** Spreadsheet-style view of the saved report: one row per checklist example, one column per reading. */
-export function ReportFindingsSheet({ data, loading = false, error = '' }: { data: Data | null; loading?: boolean; error?: string }) {
+export type RecoverRequest = { reading_number: number; item_id: number; target_occurrence_id: string }
+
+export function ReportFindingsSheet({ data, loading = false, error = '', onRecover, recovering = '' }: {
+  data: Data | null; loading?: boolean; error?: string
+  /** Runs Azure clip recovery for one finding; the report is rebuilt afterwards. */
+  onRecover?: (request: RecoverRequest) => void
+  /** `reading:item:target` of the finding being recovered, to disable its button. */
+  recovering?: string
+}) {
   const [tab, setTab] = useState<'findings' | 'items'>('findings')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
@@ -87,7 +95,7 @@ export function ReportFindingsSheet({ data, loading = false, error = '' }: { dat
     <div className="report-sheet-scroll" role="region" tabIndex={0}
       aria-label={tab === 'findings' ? 'Checklist examples by reading' : 'Items and saved bands'}>
       {tab === 'findings'
-        ? <FindingsTable rows={visible} readingNumbers={readingNumbers} selectedKey={selectedKey} onSelect={setSelectedKey} />
+        ? <FindingsTable rows={visible} readingNumbers={readingNumbers} selectedKey={selectedKey} onSelect={setSelectedKey} onRecover={onRecover} recovering={recovering} />
         : <ItemsTable rows={items} />}
     </div>
     {tab === 'findings' && !visible.length ? <p className="report-sheet-state">{rows.length ? 'No rows match the filter.' : 'No checklist examples are available for this result.'}</p> : null}
@@ -99,7 +107,9 @@ export function ReportFindingsSheet({ data, loading = false, error = '' }: { dat
   </section>
 }
 
-function FindingsTable({ rows, readingNumbers, selectedKey, onSelect }: {
+function FindingsTable({ rows, readingNumbers, selectedKey, onSelect, onRecover, recovering }: {
+  onRecover?: (request: RecoverRequest) => void
+  recovering: string
   rows: FindingRow[]
   readingNumbers: number[]
   selectedKey: string | null
@@ -112,26 +122,34 @@ function FindingsTable({ rows, readingNumbers, selectedKey, onSelect }: {
         <th className="sheet-sticky sheet-col-item" scope="col" rowSpan={2}>Item</th>
         <th className="sheet-sticky sheet-col-example" scope="col" rowSpan={2}>Example</th>
         <th scope="col" rowSpan={2} className="sheet-col-line">Line</th>
-        {readingNumbers.map(n => <th key={n} scope="colgroup" colSpan={2} className="sheet-group">Reading {n}</th>)}
+        <th scope="col" rowSpan={2} className="sheet-col-word">Word ID</th>
+        {readingNumbers.map(n => <th key={n} scope="colgroup" colSpan={onRecover ? 3 : 2} className="sheet-group">Reading {n}</th>)}
       </tr>
       <tr>
         {readingNumbers.flatMap(n => [
           <th key={`${n}e`} scope="col" className="sheet-sub">Result</th>,
           <th key={`${n}r`} scope="col" className="sheet-sub sheet-col-reason">Reason</th>,
+          ...(onRecover ? [<th key={`${n}a`} scope="col" className="sheet-sub">Recovery</th>] : []),
         ])}
       </tr>
     </thead>
     <tbody>{rows.map((row, index) => <tr key={row.key} aria-selected={row.key === selectedKey}
-      className={row.key === selectedKey ? 'is-selected' : undefined} onClick={() => onSelect(row.key === selectedKey ? null : row.key)}>
+      className={[row.key === selectedKey ? 'is-selected' : '', index > 0 && rows[index - 1].itemId !== row.itemId ? 'is-group-start' : ''].filter(Boolean).join(' ') || undefined} onClick={() => onSelect(row.key === selectedKey ? null : row.key)}>
       <th className="sheet-gutter" scope="row">{index + 1}</th>
       <td className="sheet-sticky sheet-col-item" title={`${row.itemId}. ${row.itemLabel}`}><strong>{row.itemId}</strong> {row.itemLabel}</td>
       <td className="sheet-sticky sheet-col-example">{row.example}</td>
       <td className="sheet-col-line">{row.line ?? ''}</td>
+      <td className="sheet-col-word">{row.wordId}</td>
       {readingNumbers.flatMap(n => {
         const reading = row.readings.find(entry => entry.readingNumber === n)
         return [
           <Cell key={`${n}e`} status={reading?.status ?? null} />,
           <td key={`${n}r`} className="sheet-col-reason" title={reading?.reason ?? ''}>{reading?.reason ?? ''}</td>,
+          ...(onRecover ? [<td key={`${n}a`} className="sheet-col-action">{reading?.status === 'UNRESOLVED' && reading.targetIds[0]
+            ? <button type="button" className="sheet-recover" title="Cut a short clip for this finding, ask Azure and update the report"
+              disabled={recovering !== ''}
+              onClick={event => { event.stopPropagation(); onRecover({ reading_number: n, item_id: row.itemId, target_occurrence_id: reading.targetIds[0] }) }}>
+              {recovering === `${n}:${row.itemId}:${reading.targetIds[0]}` ? 'Running…' : 'Run recovery'}</button> : null}</td>] : []),
         ]
       })}
     </tr>)}</tbody>

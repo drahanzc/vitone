@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAssessmentResultDetails, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
+import { getAssessmentResultDetails, recoverFinding, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
 import { mergeResultDetailsPage, resultDetailKey as rowKey, resultFindingLocation, type RecoveryProgressEntry, type ResultDetailsWithRecoveryProgress } from './result-details-utils'
 import { ReportFindingsSheet } from './ReportFindingsSheet'
 
@@ -72,6 +72,29 @@ function ResultFindings({ assessmentId, session, updateSession }: {
   const readings = data?.readings ?? []
   const available = readings.some(reading => reading.details_available)
 
+  const [recovering, setRecovering] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function runRecovery(request: { reading_number: number; item_id: number; target_occurrence_id: string }) {
+    setRecovering(`${request.reading_number}:${request.item_id}:${request.target_occurrence_id}`)
+    setNotice('')
+    try {
+      await recoverFinding(assessmentId, request, session, updateSession)
+      setNotice('Recovery queued. The worker is cutting the clip and asking Azure; the report refreshes when it finishes.')
+      // Poll until the rebuilt report is committed.
+      const started = data?.report_generated_at
+      for (let i = 0; i < 120; i += 1) {
+        await new Promise(resolve => setTimeout(resolve, 3000))
+        const page = await getAssessmentResultDetails(assessmentId, session, updateSession, { includeUncertainties: true }).catch(() => null)
+        if (page && page.report_generated_at !== started) { setData(page); setNotice('Recovery finished; report updated.'); break }
+      }
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Recovery could not be started.')
+    } finally {
+      setRecovering('')
+    }
+  }
+
   function refreshFindings() {
     setLoading(true)
     setError('')
@@ -89,7 +112,8 @@ function ResultFindings({ assessmentId, session, updateSession }: {
       {readings.filter(reading => !reading.details_available).map(reading => <p className="admin-result-details-notice" key={reading.reading_index}>
         Reading {reading.reading_index}: detailed detector evidence is unavailable for this historical result. This does not mean the reading had no errors.
       </p>)}
-      <ReportFindingsSheet data={data} loading={loading} error={error} />
+      {notice ? <p className="admin-result-details-notice" role="status">{notice}</p> : null}
+      <ReportFindingsSheet data={data} loading={loading} error={error} onRecover={runRecovery} recovering={recovering} />
       {data ? <details className="admin-sheet-advanced">
         <summary>Azure clip recovery and legacy details</summary>
         <div className="admin-result-details-scroll" aria-busy={loading}>

@@ -17,6 +17,8 @@ export type FindingRow = {
   itemLabel: string
   example: string
   line: number | null
+  /** Passage word id such as `word-6` (first target's word), or '' when the example is not one word. */
+  wordId: string
   scope: ChecklistRow['scope']
   readings: SheetReading[]
   /** The readings disagree with each other. */
@@ -70,6 +72,7 @@ export function buildFindingRows(data: Pick<AssessmentResultDetails, 'item_summa
   const byExample = new Map<string, FindingRow>()
   const summaries = [...data.item_summaries].sort((a, b) => a.item_id - b.item_id || a.reading_index - b.reading_index)
   for (const summary of summaries) {
+    const wordByTarget = new Map((summary.target_details ?? []).map(detail => [detail.target_occurrence_id, detail.word_id ?? '']))
     for (const entry of summary.checklist_examples ?? []) {
       const key = `${summary.item_id}:${entry.example_id}`
       const row = byExample.get(key) ?? {
@@ -78,6 +81,7 @@ export function buildFindingRows(data: Pick<AssessmentResultDetails, 'item_summa
         itemLabel: labels.get(summary.item_id) ?? `Item ${summary.item_id}`,
         example: entry.source_text || 'Checklist example',
         line: entry.human_line_number ?? null,
+        wordId: entry.target_occurrence_ids.map(id => wordByTarget.get(id)).find(Boolean) ?? '',
         scope: entry.scope,
         readings: [],
         mixed: false,
@@ -91,11 +95,22 @@ export function buildFindingRows(data: Pick<AssessmentResultDetails, 'item_summa
       byExample.set(key, row)
     }
   }
-  return [...byExample.values()].map(row => {
+  const rows = [...byExample.values()].map(row => {
     row.readings.sort((a, b) => a.readingNumber - b.readingNumber)
     row.mixed = new Set(row.readings.map(reading => reading.status)).size > 1
     return row
   })
+  // Grouped by item; inside an item, by workbook line, then passage word order, then example text.
+  return rows.sort((a, b) => a.itemId - b.itemId
+    || (a.line ?? Infinity) - (b.line ?? Infinity)
+    || wordNumber(a.wordId) - wordNumber(b.wordId)
+    || a.example.localeCompare(b.example))
+}
+
+/** `word-266` -> 266; rows without a word id sort last. */
+export function wordNumber(wordId: string): number {
+  const match = /(\d+)$/.exec(wordId)
+  return match ? Number(match[1]) : Infinity
 }
 
 export function buildItemRows(rows: FindingRow[], data: Pick<AssessmentResultDetails, 'item_summaries' | 'non_perfect_items'>): ItemRow[] {
@@ -143,11 +158,11 @@ function csvCell(value: string | number | null): string {
 }
 
 export function findingsCsv(rows: FindingRow[], readingNumbers: number[]): string {
-  const header = ['Item', 'Check', 'Example', 'Line',
+  const header = ['Item', 'Check', 'Example', 'Line', 'Word ID',
     ...readingNumbers.flatMap(n => [`R${n} result`, `R${n} reason`])]
   const lines = [header.map(csvCell).join(',')]
   for (const row of rows) {
-    const cells: Array<string | number | null> = [row.itemId, row.itemLabel, row.example, row.line]
+    const cells: Array<string | number | null> = [row.itemId, row.itemLabel, row.example, row.line, row.wordId]
     for (const n of readingNumbers) {
       const reading = row.readings.find(entry => entry.readingNumber === n)
       cells.push(reading ? STATUS_LABEL[reading.status] : '', reading?.reason ?? '')

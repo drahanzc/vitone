@@ -47,3 +47,8 @@ thead .sheet-sticky { background: #f2f4f7; z-index: 5; }
 .report-sheet-tabs button[aria-selected="true"] { border-color: #d0d5dd; background: #fff; color: #123a96; box-shadow: inset 0 -2px 0 #1a47ad; }
 .admin-sheet-advanced { margin-top: 14px; border: 1px solid #e4e7ec; border-radius: 10px; padding: 10px 14px; }
 .admin-sheet-advanced > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: #344054; }
+.sheet-col-word { width: 84px; color: #475467; font-variant-numeric: tabular-nums; }
+.report-sheet-table tbody tr.is-group-start td, .report-sheet-table tbody tr.is-group-start th { border-top: 2px solid #c3c9d4; }
+.sheet-col-action { text-align: center !important; min-width: 108px; }
+.sheet-recover { padding: 2px 9px; border: 1px solid #1a47ad; border-radius: 999px; background: #fff; color: #123a96; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.sheet-recover:disabled { opacity: .5; cursor: default; }

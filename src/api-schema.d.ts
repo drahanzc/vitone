@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "assessments/{id}/recover-finding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recover_finding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "assessments/{id}/report": {
         parameters: {
             query?: never;
@@ -1327,6 +1343,14 @@ export interface components {
             text: string;
             title: string;
         };
+        /** @description One finding to recover: a reading, a rubric item and a target occurrence. */
+        RecoverFindingRequest: {
+            /** Format: int32 */
+            item_id: number;
+            /** Format: int32 */
+            reading_number: number;
+            target_occurrence_id: string;
+        };
         /** @description The saved judgment used for scoring and the conflicting judgment from a clip. */
         RecoveryConflictComparison: {
             clip_outcome: components["schemas"]["RecoveryReviewOutcome"];
@@ -1645,6 +1669,8 @@ export interface components {
             /** @description One-based reference positions, when the pinned target maps to a passage location. */
             location?: string | null;
             target_occurrence_id: string;
+            /** @description Passage word id (for example `word-6`) when the target is one word. */
+            word_id?: string | null;
         };
         /**
          * @description Uncertainty is distinct from a confirmed detector error.
@@ -3301,6 +3327,69 @@ export interface operations {
             };
             /** @description Assessment not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recover_finding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Student submission ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverFindingRequest"];
+            };
+        };
+        responses: {
+            /** @description Rescore queued. The worker cuts a short clip for this one unresolved finding from the stored audio, asks Azure (single-shot, miscue on), saves the reply and rebuilds the report. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assessment"];
+                };
+            };
+            /** @description Invalid finding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Assessment not found in this center */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Assessment or job is unfinished, or saved evidence is incomplete */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

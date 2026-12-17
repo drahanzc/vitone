@@ -804,14 +804,14 @@ export interface components {
         BTreeMap: {
             [key: string]: string[];
         };
-        /** @description Checklist statuses for one example; whole-reading paired status is `null`. */
+        /** @description Checklist statuses for one example; whole-reading combined status is `null`. */
         CalibrationExample: {
+            combined_status?: components["schemas"]["ReportChecklistStatus"] | null;
             example_id: string;
             /** Format: int32 */
             human_line_number?: number | null;
             /** Format: int32 */
             item_id: number;
-            paired_status?: components["schemas"]["ReportChecklistStatus"] | null;
             r1_effective_status: components["schemas"]["ReportChecklistStatus"];
             r1_engine_status: components["schemas"]["ReportChecklistStatus"];
             r2_effective_status: components["schemas"]["ReportChecklistStatus"];
@@ -823,9 +823,9 @@ export interface components {
         CalibrationItemSummary: {
             band?: components["schemas"]["ScoreBand"] | null;
             /** Format: int32 */
-            item_id: number;
+            combined_unresolved: number;
             /** Format: int32 */
-            paired_unresolved: number;
+            item_id: number;
             /** Format: int32 */
             r1_unresolved: number;
             /** Format: int32 */
@@ -881,12 +881,12 @@ export interface components {
         CalibrationRunSummary: {
             /** Format: uuid */
             assessment_id: string;
+            /** Format: int32 */
+            combined_unresolved: number;
             engine_build_sha256: string;
             generated_at: string;
             items: components["schemas"]["CalibrationItemSummary"][];
             not_independent: boolean;
-            /** Format: int32 */
-            paired_unresolved: number;
             passage_content_hash: string;
             passage_id: string;
             passage_version: string;

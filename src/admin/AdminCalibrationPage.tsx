@@ -24,7 +24,7 @@ function statusLabel(value: string | null | undefined): string {
   return value ? statusName(value) : 'Not recorded'
 }
 
-function pairedExampleLabel(value: string | null | undefined, scope: string): string {
+function combinedExampleLabel(value: string | null | undefined, scope: string): string {
   return value == null && scope === 'WHOLE_READING' ? 'Not applicable' : statusLabel(value)
 }
 
@@ -195,7 +195,7 @@ export function CalibrationRunAnalysis({
       <div className="calibration-metrics" aria-label="Unresolved counts by reading">
         <RunMetric label="Reading 1 unresolved" value={countLabel(run.r1_unresolved)} help="Saved reading-level unresolved count" />
         <RunMetric label="Reading 2 unresolved" value={countLabel(run.r2_unresolved)} help="Saved reading-level unresolved count" />
-        <RunMetric label="Paired unresolved" value={countLabel(run.paired_unresolved)} help="Saved paired unresolved count" />
+        <RunMetric label="Combined unresolved" value={countLabel(run.combined_unresolved)} help="Saved combined unresolved count" />
       </div>
       <dl className="calibration-provenance-grid">
         <div><dt>Source batch</dt><dd>{run.source_batch_id || 'Not recorded'}</dd></div>
@@ -234,14 +234,14 @@ export function CalibrationRunAnalysis({
           </div>
           <div className="calibration-table-scroll">
             <table className="calibration-table">
-              <thead><tr><th scope="col">Run</th><th scope="col">Band</th><th scope="col">Status</th><th scope="col">R1 unresolved</th><th scope="col">R2 unresolved</th><th scope="col">Paired unresolved</th></tr></thead>
+              <thead><tr><th scope="col">Run</th><th scope="col">Band</th><th scope="col">Status</th><th scope="col">R1 unresolved</th><th scope="col">R2 unresolved</th><th scope="col">Combined unresolved</th></tr></thead>
               <tbody>{itemComparisons.map(({ run: candidate, item }) => <tr key={candidate.assessment_id}>
                 <th scope="row" title={candidate.assessment_id}>Run {candidate.run}</th>
                 <td>{item.band || 'Not recorded'}</td>
                 <td><span className="calibration-outcome">{statusLabel(item.status)}</span></td>
                 <td>{countLabel(item.r1_unresolved)}</td>
                 <td>{countLabel(item.r2_unresolved)}</td>
-                <td>{countLabel(item.paired_unresolved)}</td>
+                <td>{countLabel(item.combined_unresolved)}</td>
               </tr>)}</tbody>
             </table>
           </div>
@@ -253,7 +253,7 @@ export function CalibrationRunAnalysis({
     <section className="admin-panel calibration-examples" aria-labelledby="calibration-examples-heading">
       <div className="calibration-section-heading">
         <div><h2 id="calibration-examples-heading">Saved example outcomes</h2>
-          <p>Exact source examples and their recorded reading-level and paired outcomes for Item {selectedItemId || '—'}.</p></div>
+          <p>Exact source examples and their recorded reading-level and combined outcomes for Item {selectedItemId || '—'}.</p></div>
       </div>
       {detailLoading ? <p className="calibration-state" role="status">Loading saved examples…</p> : null}
       {detailError ? <p className="admin-error-banner" role="alert">{detailError} <button type="button" className="calibration-text-button" onClick={onRetryDetail}>Retry</button></p> : null}
@@ -268,7 +268,7 @@ export function CalibrationRunAnalysis({
             <p className="calibration-example-text">{example.source_text}</p>
           </div>
           <dl className="calibration-example-outcomes">
-            <div><dt>Paired</dt><dd>{pairedExampleLabel(example.paired_status, example.scope)}</dd></div>
+            <div><dt>Combined</dt><dd>{combinedExampleLabel(example.combined_status, example.scope)}</dd></div>
             <div><dt>Reading 1 · engine</dt><dd>{statusLabel(example.r1_engine_status)}</dd></div>
             <div><dt>Reading 1 · effective</dt><dd>{statusLabel(example.r1_effective_status)}</dd></div>
             <div><dt>Reading 2 · engine</dt><dd>{statusLabel(example.r2_engine_status)}</dd></div>

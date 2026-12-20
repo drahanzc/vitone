@@ -124,7 +124,7 @@ function AssessmentResults({ link, passageTitle, session, updateSession, copied,
         <div className="admin-assessment-description">
           <h2 id={`assessment-title-${link.id}`}>{link.title}</h2>
           <p>{passageTitle} · Version {link.passage_version}</p>
-          <div className="admin-assessment-meta"><span className={`admin-status ${statusStyle(link.status)}`}><i />{statusName(link.status)}{link.status === 'ACTIVE' && !isShareableLink(link, now) ? ' · unavailable' : ''}</span><span>Created {formatDate(link.created_at)}</span><button className="admin-copy-row-button" type="button" onClick={onCopy}><Icon name="link" />{copied ? 'Copied' : 'Copy link'}</button></div>
+          <div className="admin-assessment-meta"><span className={`admin-status ${statusStyle(link.status)}`}><i />{statusName(link.status)}{link.status === 'ACTIVE' && !isShareableLink(link, now) ? ' · unavailable' : ''}</span><span>Created {formatDate(link.created_at)}</span><button className="admin-copy-row-button" type="button" onClick={onCopy}><Icon name="link" />{copied ? 'Copied' : 'Copy link'}</button><Link className="admin-copy-row-button" to={`/admin/assessments/${encodeURIComponent(link.id)}/comparison`} aria-label={`Compare students for ${link.title}`}><Icon name="assessment" />Compare students</Link></div>
         </div>
         <div className="admin-overview-cards" aria-label={`Submission overview for ${link.title}`}>
           <MetricCard label="Total submissions" value={String(link.submission_count)} icon="submissions" />

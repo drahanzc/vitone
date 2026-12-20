@@ -2,12 +2,15 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { getFreshCenterSession, loginCenter, readCenterSession, revokeCenterSession, writeCenterSession, type CenterSession } from './admin-api'
 
 import { CenterAuthContext } from './center-auth-context'
+import { queryClient } from '../query-client'
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<CenterSession | null>(() => readCenterSession())
 
   const updateSession = useCallback((next: CenterSession | null) => {
     writeCenterSession(next)
+    // Cached responses belong to the signed-in center; never show them to the next account.
+    if (!next) queryClient.clear()
     setSession(next)
   }, [])
 

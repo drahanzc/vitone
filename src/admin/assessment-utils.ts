@@ -42,7 +42,7 @@ export function matchesSubmissionFilter(status: string, filter: SubmissionFilter
 }
 
 export function statusStyle(status: string): string {
-  if (status === 'COMPLETED' || status === 'ACTIVE') return 'is-good'
+  if (status === 'COMPLETED' || status === 'SUCCEEDED' || status === 'ACTIVE') return 'is-good'
   if (status === 'FAILED' || status === 'DISABLED') return 'is-bad'
   return 'is-pending'
 }

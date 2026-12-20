@@ -824,3 +824,31 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-share-mascot, .admin-mascot-orientation, .admin-mascot-glow, .admin-mascot-eye, .admin-skeleton-card { animation: none !important; }
 }
+
+/* Processing checkpoints as a compact progress bar */
+.admin-progress-wrap { margin-top: 6px; }
+.admin-progress-summary { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.admin-progress { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; }
+.admin-progress-step { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+.admin-progress-track { display: flex; width: 100%; align-items: center; justify-content: flex-end; }
+.admin-progress-label { max-width: 100%; color: #475467; font-size: 11px; line-height: 1.3; text-align: right; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.admin-progress-step:first-child .admin-progress-label { text-align: left; }
+.admin-progress-step:first-child { flex: 1 1 0; align-items: flex-start; }
+.admin-progress-step:first-child .admin-progress-track { justify-content: flex-start; }
+.admin-progress-track::before { content: ""; flex: 1 1 auto; height: 3px; margin-right: -1px; background: #e4e9f1; }
+.admin-progress-step:first-child .admin-progress-track::before { display: none; }
+.admin-progress-step.is-linked .admin-progress-track::before { background: #36bd61; }
+.admin-progress-dot { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 2px solid #c8d0dd; border-radius: 50%; background: #fff; color: #667085; font: inherit; font-size: 10px; font-weight: 700; cursor: default; }
+.admin-progress-step.is-good .admin-progress-dot { border-color: #36bd61; background: #36bd61; color: #fff; }
+.admin-progress-step.is-bad .admin-progress-dot { border-color: #e15c5c; background: #e15c5c; color: #fff; }
+.admin-progress-step.is-pending .admin-progress-dot { border-color: #f4a000; color: #b26b00; }
+.admin-progress-dot:focus-visible { outline: 2px solid #1a47ad; outline-offset: 2px; }
+.admin-progress-tip { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; display: none; width: 280px; padding: 12px 14px; border: 1px solid #dbe1eb; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgb(16 24 40 / 14%); text-align: left; }
+.admin-progress-step:first-child .admin-progress-tip { right: auto; left: 0; }
+.admin-progress-step:hover .admin-progress-tip, .admin-progress-step:focus-within .admin-progress-tip { display: grid; gap: 4px; }
+.admin-progress-tip strong { color: var(--ink); font-size: 13px; }
+.admin-progress-tip p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.admin-progress-tip .admin-checkpoint-error { color: #a93b3b; }
+.admin-progress-wrap + * { margin-top: 0; }
+.admin-progress-step:first-child .admin-progress-track::after { content: ""; flex: 1 1 auto; height: 3px; margin-left: -1px; background: #e4e9f1; }
+.admin-progress-step:first-child.is-good .admin-progress-track::after { background: #36bd61; }

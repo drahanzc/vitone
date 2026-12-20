@@ -14,6 +14,9 @@ export type PassageChoice = components['schemas']['PassageChoice']
 export type AssessmentLink = components['schemas']['AssessmentLinkResponse']
 export type AssessmentListItem = components['schemas']['AssessmentListItem']
 export type AssessmentPage = components['schemas']['AssessmentPage']
+export type LinkComparison = components['schemas']['LinkComparison']
+export type ComparisonRow = components['schemas']['ComparisonRow']
+export type ComparisonResult = components['schemas']['ComparisonResult']
 export type CalibrationRunPage = components['schemas']['CalibrationRunPage']
 export type CalibrationRunSummary = components['schemas']['CalibrationRunSummary']
 export type CalibrationRunDetail = components['schemas']['CalibrationRunDetail']
@@ -186,6 +189,16 @@ export async function centerRequest<T>(
   const response = await centerFetch(path, session, onSessionChange, init)
   if (response.status === 204) return undefined as T
   return await response.json() as T
+}
+
+/** Saved checklist statuses of every completed submission for one assessment link. */
+export function getLinkComparison(
+  linkId: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+  signal?: AbortSignal,
+): Promise<LinkComparison> {
+  return centerRequest(`/assessment-links/${encodeURIComponent(linkId)}/comparison`, session, onSessionChange, { cache: 'no-store', signal })
 }
 
 export function getCalibrationRuns(

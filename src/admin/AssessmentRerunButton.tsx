@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { rerunAssessment, type AssessmentListItem, type CenterSession } from './admin-api'
 import { initialRerunState, rerunStateReducer } from './rerun-state'
@@ -8,6 +9,7 @@ export function AssessmentRerunButton({ item, session, updateSession, onQueued }
   updateSession: (session: CenterSession | null) => void
   onQueued: () => void
 }) {
+  const queryClient = useQueryClient()
   const [{ confirming, busy, error, rebuildWordAlignment }, dispatch] = useReducer(rerunStateReducer, initialRerunState)
   const [passageVersion, setPassageVersion] = useState('')
   const inFlight = useRef(false)
@@ -29,6 +31,8 @@ export function AssessmentRerunButton({ item, session, updateSession, onQueued }
         rebuild_word_alignment: rebuildWordAlignment,
         passage_version: passageVersion.trim() || undefined,
       })
+      // The report is being replaced, so its cached findings are out of date.
+      void queryClient.invalidateQueries({ queryKey: ['result-details', item.id] })
       if (mounted.current) {
         dispatch({ type: 'queued' })
         setPassageVersion('')

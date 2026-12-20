@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "assessment-links/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_link_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "assessments/{id}": {
         parameters: {
             query?: never;
@@ -936,6 +952,33 @@ export interface components {
             source_batch_id: string;
             student: string;
         };
+        /** @description A student's saved status for one example in each reading. */
+        ComparisonResult: {
+            r1?: components["schemas"]["ReportChecklistStatus"] | null;
+            r2?: components["schemas"]["ReportChecklistStatus"] | null;
+        };
+        /** @description One checklist example across all students. */
+        ComparisonRow: {
+            example: string;
+            example_id: string;
+            /** Format: int32 */
+            item_id: number;
+            item_label: string;
+            /** @description One entry per element of `students`, in the same order. */
+            results: components["schemas"]["ComparisonResult"][];
+            scope: components["schemas"]["ReportChecklistScope"];
+            /**
+             * Format: int32
+             * @description Passage sentence (human copy line); absent for whole-reading checks.
+             */
+            sentence_number?: number | null;
+        };
+        /** @description One student column group (R1 and R2). */
+        ComparisonStudent: {
+            /** Format: uuid */
+            assessment_id: string;
+            learner_reference: string;
+        };
         ConsentCopy: {
             text: string;
             version: string;
@@ -992,6 +1035,14 @@ export interface components {
          * @enum {string}
          */
         IntonationSegmentRole: "nonfinal" | "final" | "alternative_a" | "alternative_b";
+        LinkComparison: {
+            /** Format: uuid */
+            link_id: string;
+            rows: components["schemas"]["ComparisonRow"][];
+            students: components["schemas"]["ComparisonStudent"][];
+            /** @description True when more completed submissions exist than the column limit. */
+            truncated: boolean;
+        };
         LinkedAssessmentDetailResponse: {
             checkpoints: components["schemas"]["AssessmentCheckpoint"][];
             completed_at?: string | null;
@@ -3327,6 +3378,56 @@ export interface operations {
             };
             /** @description Link not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_link_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Assessment link owned by the center */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved checklist statuses of every completed submission, one row per example and one R1/R2 pair per student. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkComparison"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Assessment link not found in this center */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A stored report is inconsistent */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

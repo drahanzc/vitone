@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAssessmentResultDetails, getRecoveryResponse, recoverFinding, getRecoveryAudio, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
-import { mergeResultDetailsPage, resultDetailKey as rowKey, resultFindingLocation, type RecoveryProgressEntry, type ResultDetailsWithRecoveryProgress } from './result-details-utils'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { getRecoveryResponse, recoverFinding, getRecoveryAudio, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
+import { fetchAllResultDetails, resultDetailsKey } from './result-details-query'
+import { resultDetailKey as rowKey, resultFindingLocation, type RecoveryProgressEntry } from './result-details-utils'
 import { azureWordResponsePreview, formatAudioWindow } from './report-sheet'
 import { ReportFindingsSheet } from './ReportFindingsSheet'
 
@@ -46,30 +48,16 @@ function ResultFindings({ assessmentId, session, updateSession }: {
   session: CenterSession
   updateSession: (session: CenterSession | null) => void
 }) {
-  // The sheet shows every reading side by side, so the details are always loaded for all readings.
-  const readingIndex = undefined
-  const [data, setData] = useState<ResultDetailsWithRecoveryProgress | null>(null)
-  const [cursor, setCursor] = useState<string>()
-  const [attempt, setAttempt] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    getAssessmentResultDetails(assessmentId, session, updateSession, {
-      readingIndex, cursor, includeUncertainties: true, includeAzureWordResponses: !cursor, signal: controller.signal,
-    })
-      .then(page => {
-        if (controller.signal.aborted) return
-        setData(current => cursor ? mergeResultDetailsPage(current, page) : page)
-      })
-      .catch(cause => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Result details could not be loaded.')
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [assessmentId, session, updateSession, readingIndex, cursor, attempt])
-
+  // The sheet shows every reading side by side, so all pages of findings are loaded for all readings.
+  // Cached by assessment: reopening the page shows the saved result at once and refetches only when stale.
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: resultDetailsKey(assessmentId),
+    queryFn: ({ signal }) => fetchAllResultDetails(assessmentId, session, updateSession, signal),
+  })
+  const data = query.data ?? null
+  const loading = query.isFetching
+  const error = query.error ? (query.error instanceof Error ? query.error.message : 'Result details could not be loaded.') : ''
   const readings = data?.readings ?? []
 
   const [recovering, setRecovering] = useState('')
@@ -81,12 +69,15 @@ function ResultFindings({ assessmentId, session, updateSession }: {
     try {
       await recoverFinding(assessmentId, request, session, updateSession)
       setNotice('Recovery queued. The worker is cutting the clip and asking Azure; the report refreshes when it finishes.')
-      // Poll until the rebuilt report is committed.
+      // Poll until the rebuilt report is committed; a fetched page replaces the cached one.
       const started = data?.report_generated_at
       for (let i = 0; i < 120; i += 1) {
         await new Promise(resolve => setTimeout(resolve, 3000))
-        const page = await getAssessmentResultDetails(assessmentId, session, updateSession, { includeUncertainties: true }).catch(() => null)
-        if (page && page.report_generated_at !== started) { setData(page); setNotice('Recovery finished; report updated.'); break }
+        const page = await queryClient.fetchQuery({
+          queryKey: resultDetailsKey(assessmentId), staleTime: 0,
+          queryFn: ({ signal }) => fetchAllResultDetails(assessmentId, session, updateSession, signal),
+        }).catch(() => null)
+        if (page && page.report_generated_at !== started) { setNotice('Recovery finished; report updated.'); break }
       }
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'Recovery could not be started.')
@@ -95,20 +86,8 @@ function ResultFindings({ assessmentId, session, updateSession }: {
     }
   }
 
-  // The sheet needs every finding to show its reason, so keep loading pages until none are left.
-  useEffect(() => {
-    if (data?.next_cursor && !loading && !error && data.next_cursor !== cursor) {
-      setLoading(true)
-      setCursor(data.next_cursor)
-    }
-  }, [data?.next_cursor, loading, error, cursor])
-
   function refreshFindings() {
-    setLoading(true)
-    setError('')
-    setCursor(undefined)
-    setData(null)
-    setAttempt(value => value + 1)
+    void query.refetch()
   }
 
   return (

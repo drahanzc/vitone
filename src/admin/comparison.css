@@ -1,0 +1,50 @@
+.comparison-page { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: 16px; }
+.comparison-page .admin-page-heading h1 { margin: 6px 0 0; }
+.comparison-page .admin-page-heading p { margin: 4px 0 0; }
+
+.comparison-toggle { display: inline-flex; align-items: center; gap: 8px; color: #3e3e3e; font-size: 12px; font-weight: 500; cursor: pointer; }
+
+.comparison-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; color: #697386; font-size: 12px; list-style: none; }
+.comparison-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.comparison-legend .comparison-cell { display: inline-block; min-width: 24px; border: 1px solid #e9edf3; border-radius: 6px; }
+
+.comparison-scroll { max-height: calc(100vh - 260px); overflow: auto; container-type: inline-size; }
+/* Trailing space lets the last student's columns slide left until they touch the pinned columns
+   (3 pinned columns = 584px, one student's R1/R2 pair is about 96px). */
+.comparison-slide { width: max-content; padding-right: max(0px, calc(100cqw - 584px - 96px)); }
+.comparison-table { width: max-content; border-collapse: separate; border-spacing: 0; color: #4c5667; font-size: 12px; }
+.comparison-table th, .comparison-table td { height: 32px; padding: 0 10px; border-bottom: 1px solid #eef1f5; white-space: nowrap; }
+.comparison-table thead th { position: sticky; z-index: 3; background: #fbfcfd; color: #4c5667; font-weight: 600; text-align: center; }
+.comparison-table thead tr:first-child th { top: 0; height: 52px; }
+.comparison-table thead tr:nth-child(2) th { top: 52px; }
+.comparison-student { min-width: 96px; border-left: 1px solid #e3e8ef; }
+.comparison-student-name { display: block; max-width: 160px; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; }
+.comparison-monitor-link { display: inline-block; color: #0041c3; font-size: 11px; font-weight: 500; text-decoration: none; }
+.comparison-monitor-link { text-decoration: underline; }
+.comparison-monitor-link:focus-visible { outline: 3px solid #7fa8f4; outline-offset: 2px; }
+.comparison-reading { min-width: 36px; padding: 0 6px; color: #8a94a6; font-size: 11px; }
+.comparison-table thead tr:nth-child(2) th:nth-child(odd) { border-left: 1px solid #e3e8ef; }
+
+.comparison-sticky { position: sticky; z-index: 2; background: #fff; text-align: left; }
+.comparison-table thead .comparison-sticky { z-index: 4; background: #fbfcfd; text-align: left; }
+.comparison-col-sentence, .comparison-col-item, .comparison-col-example { box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+.comparison-col-sentence { left: 0; width: 84px; min-width: 84px; max-width: 84px; }
+.comparison-col-item { left: 84px; width: 300px; min-width: 300px; max-width: 300px; }
+.comparison-col-example { left: 384px; width: 200px; min-width: 200px; max-width: 200px; border-right: 1px solid #e3e8ef; }
+
+.comparison-sentence-start td { border-top: 2px solid #dfe5ee; }
+
+.comparison-cell { min-width: 36px; padding: 0 6px; font-weight: 700; text-align: center; }
+td.comparison-cell:nth-child(2n + 4) { border-left: 1px solid #f3f5f8; }
+.comparison-cell.is-correct { background: #eaf7ee; color: #1b7a3a; }
+.comparison-cell.is-error { background: #fdecec; color: #b42318; }
+.comparison-cell.is-unresolved { background: #fff6e0; color: #9a6700; }
+.comparison-cell.is-na { background: #f4f5f7; color: #8a94a6; }
+
+.comparison-table tfoot th { position: sticky; bottom: 0; z-index: 3; border-top: 1px solid #e3e8ef; background: #fbfcfd; text-align: center; }
+.comparison-table tfoot .comparison-col-total { left: 0; z-index: 4; text-align: left; }
+
+.comparison-group-row th { height: 30px; border-top: 2px solid #dfe5ee; background: #f3f6fb; color: #18325d; font-size: 12px; text-align: center; }
+.comparison-group-row .comparison-group-label { left: 0; z-index: 2; background: #f3f6fb; text-align: left; border-right: 1px solid #e3e8ef; }
+.comparison-group-label span { color: #8a94a6; font-weight: 500; }
+.comparison-group-count { color: #b42318 !important; }

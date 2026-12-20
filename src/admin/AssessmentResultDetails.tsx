@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAssessmentResultDetails, recoverFinding, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
+import { getAssessmentResultDetails, getRecoveryResponse, recoverFinding, getRecoveryAudio, getRecoveryPreview, type AssessmentResultDetails, type CenterSession, type RecoveryPreflightReport, type RecoveryPreflightTarget } from './admin-api'
 import { mergeResultDetailsPage, resultDetailKey as rowKey, resultFindingLocation, type RecoveryProgressEntry, type ResultDetailsWithRecoveryProgress } from './result-details-utils'
+import { azureWordResponsePreview, formatAudioWindow } from './report-sheet'
 import { ReportFindingsSheet } from './ReportFindingsSheet'
 
 type Props = {
@@ -70,7 +71,6 @@ function ResultFindings({ assessmentId, session, updateSession }: {
   }, [assessmentId, session, updateSession, readingIndex, cursor, attempt])
 
   const readings = data?.readings ?? []
-  const available = readings.some(reading => reading.details_available)
 
   const [recovering, setRecovering] = useState('')
   const [notice, setNotice] = useState('')
@@ -95,6 +95,14 @@ function ResultFindings({ assessmentId, session, updateSession }: {
     }
   }
 
+  // The sheet needs every finding to show its reason, so keep loading pages until none are left.
+  useEffect(() => {
+    if (data?.next_cursor && !loading && !error && data.next_cursor !== cursor) {
+      setLoading(true)
+      setCursor(data.next_cursor)
+    }
+  }, [data?.next_cursor, loading, error, cursor])
+
   function refreshFindings() {
     setLoading(true)
     setError('')
@@ -113,81 +121,13 @@ function ResultFindings({ assessmentId, session, updateSession }: {
         Reading {reading.reading_index}: detailed detector evidence is unavailable for this historical result. This does not mean the reading had no errors.
       </p>)}
       {notice ? <p className="admin-result-details-notice" role="status">{notice}</p> : null}
-      <ReportFindingsSheet data={data} loading={loading} error={error} onRecover={runRecovery} recovering={recovering} />
-      {data ? <details className="admin-sheet-advanced">
-        <summary>Azure clip recovery and legacy details</summary>
-        <div className="admin-result-details-scroll" aria-busy={loading}>
-          <RecoveryProgress progress={data.recovery_progress} readingIndex={readingIndex} />
-          <RecoveryDecisions decisions={data.recovery_decisions} readingIndex={readingIndex} summaries={data.item_summaries}
-            assessmentId={assessmentId} session={session} updateSession={updateSession} />
-          <RecoveryPreflightControl key={`${assessmentId}:${data.report_generated_at}`}
-            assessmentId={assessmentId} readingIndex={readingIndex} reportGeneratedAt={data.report_generated_at}
-            session={session} updateSession={updateSession} disabled={loading} />
-          <ResultEvidenceSummary items={data.non_perfect_items} summaries={data.item_summaries} errors={data.errors}
-            uncertainties={data.uncertainties} hasMoreFindings={Boolean(data.next_cursor)} readingIndex={readingIndex}
-            requiredReadingIndices={data.readings.map(reading => reading.reading_index)} loading={loading}
-            error={error} available={available} />
-          {data.next_cursor && !error ? <button className="admin-outline-button" type="button" disabled={loading}
-            onClick={() => { setLoading(true); setError(''); setCursor(data.next_cursor || undefined) }}>{loading ? 'Loading…' : 'Load more findings'}</button> : null}
-        </div>
-      </details> : null}
+      <ReportFindingsSheet data={data} loading={loading} error={error} onRecover={runRecovery} recovering={recovering}
+        loadRecoveryResponse={requestKey => getRecoveryResponse(assessmentId, requestKey, session, updateSession)} />
       {error ? <footer className="admin-result-details-footer">
         <p className="admin-form-error" role="alert">{error} <button className="admin-outline-button" type="button" onClick={refreshFindings}>Reload details</button></p>
       </footer> : null}
     </>
   )
-}
-
-function RecoveryPreflightControl({ assessmentId, readingIndex, reportGeneratedAt, session, updateSession, disabled }: {
-  assessmentId: string
-  readingIndex: number | undefined
-  reportGeneratedAt: string
-  session: CenterSession
-  updateSession: (session: CenterSession | null) => void
-  disabled: boolean
-}) {
-  const [state, setState] = useState<RecoveryPreflightState | null>(null)
-  const controllerRef = useRef<AbortController | null>(null)
-
-  useEffect(() => () => {
-    controllerRef.current?.abort()
-    controllerRef.current = null
-  }, [])
-
-  function checkClipContext() {
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setState({ status: 'loading' })
-    void getRecoveryPreflight(assessmentId, session, updateSession, { readingIndex, signal: controller.signal })
-      .then(report => {
-        if (controller.signal.aborted || controllerRef.current !== controller) return
-        if (report.report_generated_at !== reportGeneratedAt) {
-          setState({ status: 'stale', message: 'The report changed while clip context was being checked. Refresh findings before checking again.' })
-          return
-        }
-        setState({ status: 'loaded', report })
-      })
-      .catch(() => {
-        if (!controller.signal.aborted && controllerRef.current === controller) {
-          setState({ status: 'error', message: 'Clip context could not be checked. Please try again.' })
-        }
-      })
-      .finally(() => {
-        if (controllerRef.current === controller) controllerRef.current = null
-      })
-  }
-
-  return <div className="admin-recovery-preflight-control">
-    <button className="admin-outline-button" type="button"
-      aria-label="Check saved clip context" disabled={disabled || state?.status === 'loading' || state?.status === 'stale'}
-      onClick={checkClipContext}>
-      {state?.status === 'loading' ? 'Checking clip context…' : state?.status === 'stale' ? 'Refresh findings to check again' : 'Check clip context'}
-    </button>
-    {state ? <RecoveryPreflightCheck key={`${assessmentId}:${readingIndex ?? 'all'}:${state.status}:${state.status === 'loaded' ? state.report.report_generated_at : ''}`}
-      state={state} assessmentId={assessmentId} readingIndex={readingIndex}
-      session={session} updateSession={updateSession} /> : null}
-  </div>
 }
 
 /** Renders the read-only planner's exact target locations and safe reasons. */
@@ -480,13 +420,6 @@ function RecoveryAudioTimingDetails({ timing }: { timing: RecoveryAudioTiming })
     {readingWindow ? <small>Reading word position: {readingWindow}</small> : null}
     {sourceWindow ? <small>Source word position: {sourceWindow}</small> : null}
   </div>
-}
-
-function formatAudioWindow(window: number[] | null | undefined): string | null {
-  if (!window || window.length !== 2 || !window.every(value => Number.isFinite(value) && value >= 0) || window[1]! < window[0]!) return null
-  const startSeconds = window[0]! / 10_000_000
-  const endSeconds = window[1]! / 10_000_000
-  return `${startSeconds.toFixed(2)}–${endSeconds.toFixed(2)} s`
 }
 
 function RecoveryAudioPlayer({ url, timing, readingNumber }: {
@@ -923,24 +856,6 @@ function AzureTargetWordResponses({ responses }: { responses: NonNullable<Checkl
       </div>
     }) : null}
   </details>
-}
-
-function azureWordResponsePreview(response: unknown): { word: string | null; readingWindow: string | null } {
-  if (response == null || typeof response !== 'object' || Array.isArray(response)) {
-    return { word: null, readingWindow: null }
-  }
-  const raw = response as Record<string, unknown>
-  const word = [raw.Word, raw.Label, raw.Grapheme].find((value): value is string =>
-    typeof value === 'string' && value.trim().length > 0,
-  )?.trim() ?? null
-  const offset = raw.Offset
-  const duration = raw.Duration
-  const readingWindow = typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0
-    && typeof duration === 'number' && Number.isSafeInteger(duration) && duration > 0
-    && Number.isSafeInteger(offset + duration)
-    ? formatAudioWindow([offset, offset + duration])
-    : null
-  return { word, readingWindow }
 }
 
 function assignFindingsToChecklistTargets(summary: Summary, findings: DetectorFinding[]): {

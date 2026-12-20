@@ -60,7 +60,7 @@ export function RerunConfirmation({ busy, passageVersion, onPassageVersionChange
   onCancel: () => void
 }) {
   return <div className="admin-rerun-confirm">
-    <p>This replaces the report after recalculating scores from saved Azure results, compatible cached recovery responses, and expert reviews. When verified recording audio and Azure are available, eligible examples that remain unresolved in the combined assessment may trigger short reference-text requests. Recovery reuses the primary alignment and targets only unresolved combined examples.</p>
+    <p>This replaces the report after recalculating scores from the saved Azure responses: the continuous recognition of each reading and any saved short-clip recovery responses. It never calls Azure. Use a finding&rsquo;s Run recovery button to request new clip responses.</p>
     <label className="admin-rerun-version">
       <span>Immutable passage version (optional)</span>
       <input type="text" value={passageVersion} disabled={busy} maxLength={128}

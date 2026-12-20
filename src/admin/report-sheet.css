@@ -52,3 +52,15 @@ thead .sheet-sticky { background: #f2f4f7; z-index: 5; }
 .sheet-col-action { text-align: center !important; min-width: 108px; }
 .sheet-recover { padding: 2px 9px; border: 1px solid #1a47ad; border-radius: 999px; background: #fff; color: #123a96; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .sheet-recover:disabled { opacity: .5; cursor: default; }
+.sheet-reason-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.sheet-reason-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sheet-azure-raw { flex: 0 0 auto; padding: 2px 8px; border: 1px solid #d0d5dd; border-radius: 999px; background: #fff; color: #344054; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.sheet-azure-raw:hover { border-color: #1a47ad; color: #123a96; }
+.sheet-azure-dialog { width: min(760px, calc(100vw - 24px)); }
+.sheet-azure-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet-azure-dialog-header h2 { margin: 0 0 4px; font-size: 18px; }
+.sheet-azure-dialog-header p { margin: 0; }
+.sheet-azure-response-block { margin-top: 12px; }
+.sheet-azure-response-block small { display: block; margin-bottom: 6px; color: #475467; font-size: 12px; font-weight: 600; }
+.sheet-azure-json { margin: 0; padding: 12px; overflow: auto; max-height: 48vh; border: 1px solid #e4e7ec; border-radius: 10px; background: #f8f9fb; color: #101828; font-size: 12px; line-height: 1.45; }
+.sheet-recovery-raw { margin-left: 6px; border-color: #7a4bb5; color: #5b2f94; }

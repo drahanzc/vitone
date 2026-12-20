@@ -69,13 +69,14 @@ export function AdminAssessmentMonitorPage() {
         </div>
       </section>
       {notice ? <p className="admin-monitor-notice" role="status">{notice}</p> : null}
-      <AssessmentMonitor key={`${current.id}-${current.status}`} expanded item={{ ...current, headline: [] }} detail={current} session={session} updateSession={updateSession} onQueued={() => setRefresh(value => value + 1)} />
       {current.status === 'COMPLETED'
         ? <AssessmentResultDetailsPanel key={current.id} assessmentId={current.id} learnerReference={current.learner_reference} session={session} updateSession={updateSession} />
         : <section className="admin-panel admin-monitor-report-unavailable" aria-live="polite">
-        <h2>Report findings</h2>
-        <p>{current.status === 'FAILED' ? 'A completed report is not available for this assessment.' : 'Findings are available after processing completes.'}</p>
-      </section>}
+          <h2>Report findings</h2>
+          <p>{current.status === 'FAILED' ? 'A completed report is not available for this assessment.' : 'Findings are available after processing completes.'}</p>
+        </section>}
+
+      <AssessmentMonitor key={`${current.id}-${current.status}`} expanded item={{ ...current, headline: [] }} detail={current} session={session} updateSession={updateSession} onQueued={() => setRefresh(value => value + 1)} />
     </>}
   </main>
 }

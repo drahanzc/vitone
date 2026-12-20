@@ -21,6 +21,7 @@ export type CalibrationRegenerationQueued = components['schemas']['CalibrationRe
 export type CalibrationRegenerationStatus = components['schemas']['CalibrationRegenerationStatus']
 export type CreateLinkRequest = components['schemas']['CreateLinkRequest']
 export type AssessmentResultDetails = components['schemas']['AssessmentResultDetails']
+export type RecoveryResponseView = components['schemas']['RecoveryResponseView']
 export type RecoveryPreflightTarget = components['schemas']['RecoveryPreflightTarget']
 export type RecoveryPreflightReport = components['schemas']['RecoveryPreflightReport']
 export type AssessmentReport = components['schemas']['AssessmentReport']
@@ -332,6 +333,19 @@ export function getAssessmentResultDetails(
     headers: { Accept: 'application/json' },
     cache: 'no-store',
     signal: options.signal,
+  })
+}
+
+/** Azure's saved raw reply to one short recovery clip. Reads saved data only; no Azure request. */
+export function getRecoveryResponse(
+  assessmentId: string,
+  requestKey: string,
+  session: CenterSession,
+  onSessionChange: (session: CenterSession | null) => void,
+): Promise<RecoveryResponseView> {
+  return centerRequest(`/assessments/${encodeURIComponent(assessmentId)}/results/recovery-response/${encodeURIComponent(requestKey)}`, session, onSessionChange, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
   })
 }
 

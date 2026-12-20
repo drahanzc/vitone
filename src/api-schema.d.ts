@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assessments/{id}/results/recovery-response/{request_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_center_recovery_response"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -441,14 +457,10 @@ export interface paths {
          *     the report. Passing passage_version explicitly requests scoring against that
          *     immutable version; changed versions are accepted only when every saved
          *     transcript, reference word identity and clip-relative timing remains
-         *     compatible. Checklist reports apply accepted saved recovery captures and
-         *     expert reviews before combining corresponding examples across readings.
-         *     When Azure and verified original audio are available, eligible unresolved
-         *     combined examples may trigger bounded short-clip reference-text requests.
-         *     Eligible confirmed direct-phoneme errors may also be rechecked. Accepted
-         *     secondary evidence may revise their effective outcome; inconclusive evidence
-         *     preserves the original error. Correct findings and expert decisions are protected.
-         *     Recovery can use the saved primary alignment without rebuilding it.
+         *     compatible. Checklist reports apply accepted saved recovery captures.
+         *     A rerun never calls Azure: it only rescores the saved continuous responses
+         *     and the saved short-clip recovery responses. Use `recover-finding` to request
+         *     a new clip response for one unresolved finding.
          */
         post: operations["rerun_linked_assessment"];
         delete?: never;
@@ -1386,6 +1398,8 @@ export interface components {
             artifact_sha256?: string | null;
             audio_timing?: components["schemas"]["RecoveryWordTiming"] | null;
             conflict?: components["schemas"]["RecoveryConflictComparison"] | null;
+            /** @description Plain-language reason for a recovered verdict, for example which sound outranked the target. */
+            explanation?: string | null;
             /** Format: int32 */
             item_id?: number | null;
             /** @description The original finding that prompted clip recovery, when target-specific. */
@@ -1426,6 +1440,18 @@ export interface components {
             original_blocker: string;
             source_text: string;
             target_occurrence_id: string;
+        };
+        /** @description The saved Azure reply to one short recovery clip, with the clip's context. */
+        RecoveryResponseView: {
+            /** @description Azure's complete raw response for the clip. */
+            raw_response: Record<string, never>;
+            /** Format: int32 */
+            reading_number: number;
+            /** @description Clip start and end in 100 ns ticks, relative to its reading. */
+            reading_window_100ns?: number[] | null;
+            /** @description Passage text the clip was assessed against. */
+            reference_text?: string | null;
+            request_key: string;
         };
         /**
          * @description A pronunciation judgment that can disagree with another resolved judgment.
@@ -2734,6 +2760,58 @@ export interface operations {
             };
         };
     };
+    get_center_recovery_response: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Center-owned assessment */
+                id: string;
+                /** @description Lowercase SHA-256 request key from the recovery audit */
+                request_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Azure's saved raw reply to the short recovery clip, with its reference text and reading window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryResponseView"];
+                };
+            };
+            /** @description Invalid recovery request key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Center authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No saved recovery response for this center */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -3510,7 +3588,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading. Synthetic responses and mismatched response provenance cannot reuse pitch. Eligible unresolved combined examples may trigger short-clip Azure reference-text requests when Azure and verified audio are available, independently of this option. Eligible confirmed direct-phoneme errors may also trigger bounded rechecks; inconclusive rechecks preserve the original error.
+                 * @description Default false preserves saved alignment. True rebuilds word alignment while preserving valid saved pitch from the same reading. Synthetic responses and mismatched response provenance cannot reuse pitch.
                  * @example false
                  */
                 rebuild_word_alignment?: boolean;

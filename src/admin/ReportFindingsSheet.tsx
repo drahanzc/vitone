@@ -1,12 +1,29 @@
-import { useMemo, useState } from 'react'
-import type { AssessmentResultDetails } from './admin-api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { AssessmentResultDetails, RecoveryResponseView } from './admin-api'
 import {
-  buildFindingRows, buildItemRows, filterRows, findingsCsv, readingCounts, STATUS_LABEL,
-  type FindingRow, type ItemRow, type SheetStatus, type StatusFilter,
+  azureWordResponsePreview, buildFindingRows, formatAudioWindow, buildItemRows, filterRows, findingsCsv, readingCounts, STATUS_LABEL,
+  type AzureWordResponse, type FindingRow, type ItemRow, type SheetStatus, type StatusFilter,
 } from './report-sheet'
 import './report-sheet.css'
 
-type Data = Pick<AssessmentResultDetails, 'item_summaries' | 'non_perfect_items'>
+type Data = Pick<AssessmentResultDetails, 'item_summaries' | 'non_perfect_items'> & Partial<Pick<AssessmentResultDetails, 'errors' | 'uncertainties' | 'recovery_decisions'>>
+  & Partial<Pick<AssessmentResultDetails, 'errors' | 'uncertainties'>>
+
+type RecoveryModalState = {
+  itemId: number
+  example: string
+  readingNumber: number
+  requestKey: string
+  view: RecoveryResponseView | null
+  error: string
+}
+
+type AzureRawModalState = {
+  itemId: number
+  example: string
+  readingNumber: number
+  responses: AzureWordResponse[]
+}
 
 const FILTERS: Array<{ id: StatusFilter; label: string; hint: string }> = [
   { id: 'all', label: 'All', hint: 'Every checklist example' },
@@ -27,17 +44,30 @@ function bandClass(band: string): string {
 /** Spreadsheet-style view of the saved report: one row per checklist example, one column per reading. */
 export type RecoverRequest = { reading_number: number; item_id: number; target_occurrence_id: string }
 
-export function ReportFindingsSheet({ data, loading = false, error = '', onRecover, recovering = '' }: {
+export function ReportFindingsSheet({ data, loading = false, error = '', onRecover, recovering = '', loadRecoveryResponse }: {
   data: Data | null; loading?: boolean; error?: string
   /** Runs Azure clip recovery for one finding; the report is rebuilt afterwards. */
   onRecover?: (request: RecoverRequest) => void
   /** `reading:item:target` of the finding being recovered, to disable its button. */
   recovering?: string
+  /** Loads Azure's saved raw reply for one recovery clip (no Azure request). */
+  loadRecoveryResponse?: (requestKey: string) => Promise<RecoveryResponseView>
 }) {
   const [tab, setTab] = useState<'findings' | 'items'>('findings')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [azureModal, setAzureModal] = useState<AzureRawModalState | null>(null)
+  const [recoveryModal, setRecoveryModal] = useState<RecoveryModalState | null>(null)
+
+  function openRecoveryResponse(target: Pick<RecoveryModalState, 'itemId' | 'example' | 'readingNumber' | 'requestKey'>) {
+    if (!loadRecoveryResponse) return
+    setRecoveryModal({ ...target, view: null, error: '' })
+    loadRecoveryResponse(target.requestKey)
+      .then(view => setRecoveryModal(current => current?.requestKey === target.requestKey ? { ...current, view } : current))
+      .catch(cause => setRecoveryModal(current => current?.requestKey === target.requestKey
+        ? { ...current, error: cause instanceof Error ? cause.message : 'The recovery response could not be loaded.' } : current))
+  }
 
   const rows = useMemo(() => data ? buildFindingRows(data) : [], [data])
   const items = useMemo(() => data ? buildItemRows(rows, data) : [], [rows, data])
@@ -95,7 +125,7 @@ export function ReportFindingsSheet({ data, loading = false, error = '', onRecov
     <div className="report-sheet-scroll" role="region" tabIndex={0}
       aria-label={tab === 'findings' ? 'Checklist examples by reading' : 'Items and saved bands'}>
       {tab === 'findings'
-        ? <FindingsTable rows={visible} readingNumbers={readingNumbers} selectedKey={selectedKey} onSelect={setSelectedKey} onRecover={onRecover} recovering={recovering} />
+        ? <FindingsTable rows={visible} readingNumbers={readingNumbers} selectedKey={selectedKey} onSelect={setSelectedKey} onRecover={onRecover} recovering={recovering} onOpenAzureRaw={setAzureModal} onOpenRecovery={loadRecoveryResponse ? openRecoveryResponse : undefined} />
         : <ItemsTable rows={items} />}
     </div>
     {tab === 'findings' && !visible.length ? <p className="report-sheet-state">{rows.length ? 'No rows match the filter.' : 'No checklist examples are available for this result.'}</p> : null}
@@ -104,16 +134,20 @@ export function ReportFindingsSheet({ data, loading = false, error = '', onRecov
       <button type="button" role="tab" aria-selected={tab === 'findings'} onClick={() => setTab('findings')}>Findings</button>
       <button type="button" role="tab" aria-selected={tab === 'items'} onClick={() => setTab('items')}>Items</button>
     </div>
+    <AzureWordResponsesDialog state={azureModal} onClose={() => setAzureModal(null)} />
+    <RecoveryResponseDialog state={recoveryModal} onClose={() => setRecoveryModal(null)} />
   </section>
 }
 
-function FindingsTable({ rows, readingNumbers, selectedKey, onSelect, onRecover, recovering }: {
+function FindingsTable({ rows, readingNumbers, selectedKey, onSelect, onRecover, recovering, onOpenAzureRaw, onOpenRecovery }: {
   onRecover?: (request: RecoverRequest) => void
   recovering: string
   rows: FindingRow[]
   readingNumbers: number[]
   selectedKey: string | null
   onSelect: (key: string | null) => void
+  onOpenAzureRaw: (state: AzureRawModalState) => void
+  onOpenRecovery?: (target: Pick<RecoveryModalState, 'itemId' | 'example' | 'readingNumber' | 'requestKey'>) => void
 }) {
   return <table className="report-sheet-table">
     <thead>
@@ -144,7 +178,23 @@ function FindingsTable({ rows, readingNumbers, selectedKey, onSelect, onRecover,
         const reading = row.readings.find(entry => entry.readingNumber === n)
         return [
           <Cell key={`${n}e`} status={reading?.status ?? null} />,
-          <td key={`${n}r`} className="sheet-col-reason" title={reading?.reason ?? ''}>{reading?.reason ?? ''}</td>,
+          <td key={`${n}r`} className="sheet-col-reason" title={reading?.reason ?? ''}>
+            <div className="sheet-reason-cell">
+              <span className="sheet-reason-text">{reading?.reason ?? ''}</span>
+              {reading?.azureWordResponses.length ? <button type="button" className="sheet-azure-raw"
+                title="View Azure raw word response"
+                onClick={event => {
+                  event.stopPropagation()
+                  onOpenAzureRaw({ itemId: row.itemId, example: row.example, readingNumber: n, responses: reading.azureWordResponses })
+                }}>Azure raw</button> : null}
+              {reading?.recoveryRequestKey && onOpenRecovery ? <button type="button" className="sheet-azure-raw sheet-recovery-raw"
+                title="View Azure's saved response to the short recovery clip"
+                onClick={event => {
+                  event.stopPropagation()
+                  onOpenRecovery({ itemId: row.itemId, example: row.example, readingNumber: n, requestKey: reading.recoveryRequestKey! })
+                }}>Recovery raw</button> : null}
+            </div>
+          </td>,
           ...(onRecover ? [<td key={`${n}a`} className="sheet-col-action">{reading?.status === 'UNRESOLVED' && reading.targetIds[0]
             ? <button type="button" className="sheet-recover" title="Cut a short clip for this finding, ask Azure and update the report"
               disabled={recovering !== ''}
@@ -183,4 +233,68 @@ function RowDetail({ row }: { row: FindingRow }) {
       {reading.targetIds.map(id => <span key={id} className="report-sheet-detail-target"><code>{id}</code></span>)}
     </div>)}
   </div>
+}
+
+function RecoveryResponseDialog({ state, onClose }: { state: RecoveryModalState | null; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (state && !dialog.open) dialog.showModal()
+    else if (!state && dialog.open) dialog.close()
+  }, [state])
+
+  const readingWindow = state?.view?.reading_window_100ns
+  return <dialog ref={dialogRef} className="report-share-dialog sheet-azure-dialog" aria-labelledby="sheet-recovery-dialog-title"
+    onClose={onClose} onClick={event => { if (event.target === dialogRef.current) onClose() }}>
+    {state ? <>
+      <div className="sheet-azure-dialog-header">
+        <div>
+          <h2 id="sheet-recovery-dialog-title">Azure recovery response</h2>
+          <p>Item {state.itemId} · “{state.example}” · Reading {state.readingNumber}</p>
+        </div>
+        <button type="button" className="admin-outline-button" onClick={onClose}>Close</button>
+      </div>
+      {state.error ? <p className="admin-form-error" role="alert">{state.error}</p> : null}
+      {!state.view && !state.error ? <p>Loading…</p> : null}
+      {state.view ? <div className="sheet-azure-response-block">
+        <small>Short clip{state.view.reference_text ? ` of “${state.view.reference_text}”` : ''}
+          {readingWindow ? ` · ${formatAudioWindow(readingWindow)} into the reading` : ''} · request <code>{state.view.request_key.slice(0, 12)}</code></small>
+        <pre className="sheet-azure-json">{JSON.stringify(state.view.raw_response, null, 2)}</pre>
+      </div> : null}
+    </> : null}
+  </dialog>
+}
+
+function AzureWordResponsesDialog({ state, onClose }: { state: AzureRawModalState | null; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (state && !dialog.open) dialog.showModal()
+    else if (!state && dialog.open) dialog.close()
+  }, [state])
+
+  return <dialog ref={dialogRef} className="report-share-dialog sheet-azure-dialog" aria-labelledby="sheet-azure-dialog-title"
+    onClose={onClose} onClick={event => { if (event.target === dialogRef.current) onClose() }}>
+    {state ? <>
+      <div className="sheet-azure-dialog-header">
+        <div>
+          <h2 id="sheet-azure-dialog-title">Azure raw word response</h2>
+          <p>Item {state.itemId} · “{state.example}” · Reading {state.readingNumber}</p>
+        </div>
+        <button type="button" className="admin-outline-button" onClick={onClose}>Close</button>
+      </div>
+      {state.responses.map(({ observed_word_index, alignment_status, response }) => {
+        const preview = azureWordResponsePreview(response)
+        return <div key={`${observed_word_index}:${alignment_status}`} className="sheet-azure-response-block">
+          <small>Azure word index {observed_word_index} (zero-based) · {alignment_status === 'MATCHED' ? 'Matched word' : 'Possible match'}
+            {preview.word ? ` · “${preview.word}”` : ''}{preview.readingWindow ? ` · ${preview.readingWindow} into the reading` : ''}</small>
+          <pre className="sheet-azure-json">{JSON.stringify(response, null, 2)}</pre>
+        </div>
+      })}
+    </> : null}
+  </dialog>
 }

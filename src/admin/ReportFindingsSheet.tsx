@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AssessmentResultDetails, RecoveryResponseView } from './admin-api'
 import {
-  azureWordResponsePreview, buildFindingRows, formatAudioWindow, buildItemRows, filterRows, findingsCsv, readingCounts, STATUS_LABEL,
+  azureWordResponsePreview, buildFindingRows, formatAudioWindow, buildItemRows, filterRows, findingsCsv, OMISSION_LABEL, readingCounts, STATUS_LABEL,
   type AzureWordResponse, type FindingRow, type ItemRow, type SheetStatus, type StatusFilter,
 } from './report-sheet'
 import './report-sheet.css'
@@ -32,9 +32,12 @@ const FILTERS: Array<{ id: StatusFilter; label: string; hint: string }> = [
   { id: 'mixed', label: 'Readings differ', hint: 'The readings disagree' },
 ]
 
-function Cell({ status }: { status: SheetStatus | null }) {
+function Cell({ status, omitted = false }: { status: SheetStatus | null; omitted?: boolean }) {
   if (!status) return <td className="sheet-cell sheet-cell-none">—</td>
-  return <td className={`sheet-cell sheet-cell-${status.toLowerCase().replaceAll('_', '-')}`}>{STATUS_LABEL[status]}</td>
+  return <td className={`sheet-cell sheet-cell-${status.toLowerCase().replaceAll('_', '-')}`}>
+    {STATUS_LABEL[status]}
+    {omitted ? <span className="sheet-omission" title="The student left this word out of the reading">{OMISSION_LABEL}</span> : null}
+  </td>
 }
 
 function bandClass(band: string): string {
@@ -177,7 +180,7 @@ function FindingsTable({ rows, readingNumbers, selectedKey, onSelect, onRecover,
       {readingNumbers.flatMap(n => {
         const reading = row.readings.find(entry => entry.readingNumber === n)
         return [
-          <Cell key={`${n}e`} status={reading?.status ?? null} />,
+          <Cell key={`${n}e`} status={reading?.status ?? null} omitted={reading?.omitted} />,
           <td key={`${n}r`} className="sheet-col-reason" title={reading?.reason ?? ''}>
             <div className="sheet-reason-cell">
               <span className="sheet-reason-text">{reading?.reason ?? ''}</span>
@@ -229,7 +232,7 @@ function RowDetail({ row }: { row: FindingRow }) {
     <strong>Item {row.itemId} · “{row.example}”{row.line == null ? '' : ` · line ${row.line}`}</strong>
     {row.readings.map(reading => <div key={reading.readingNumber} className="report-sheet-detail-reading">
       <span className="report-sheet-detail-title">Reading {reading.readingNumber}</span>
-      <span><b>{STATUS_LABEL[reading.status]}</b>{reading.reason ? ` — ${reading.reason}` : ''}</span>
+      <span><b>{STATUS_LABEL[reading.status]}</b>{reading.omitted ? <> · <b className="sheet-omission-text">{OMISSION_LABEL}</b></> : null}{reading.reason ? ` — ${reading.reason}` : ''}</span>
       {reading.targetIds.map(id => <span key={id} className="report-sheet-detail-target"><code>{id}</code></span>)}
     </div>)}
   </div>

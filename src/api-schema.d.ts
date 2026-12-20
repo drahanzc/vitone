@@ -799,6 +799,11 @@ export interface components {
             next_cursor?: string | null;
             /** @description All scored checks below Perfect, including incidence-based checks. */
             non_perfect_items: components["schemas"]["NonPerfectScoredItem"][];
+            /**
+             * @description Single-word checklist examples whose word the student omitted, per reading. Independent of
+             *     the reading filter and findings pagination.
+             */
+            omissions: components["schemas"]["ReportOmission"][];
             readings: components["schemas"]["ResultReadingDetails"][];
             /**
              * @description Saved Azure clip recovery decisions for the report on the first page
@@ -1624,6 +1629,16 @@ export interface components {
         };
         /** @enum {string} */
         ReportItemStatus: "SCORED" | "UNSCORED";
+        /** @description A checklist example whose word the student left out of one reading. */
+        ReportOmission: {
+            /** @description The example as shown in the report, which is the omitted word. */
+            example: string;
+            example_id: string;
+            /** Format: int32 */
+            item_id: number;
+            /** Format: int32 */
+            reading_number: number;
+        };
         /** @description Mock data only: nothing is read from or written to an assessment. */
         ReportPreviewRequest: {
             /**
@@ -1819,6 +1834,11 @@ export interface components {
             };
             items: components["schemas"]["ReportItem"][];
             learner_reference: string;
+            /**
+             * @description Single-word reference examples the student omitted, per reading. Shown as an "Omission"
+             *     label next to the word.
+             */
+            omissions: components["schemas"]["ReportOmission"][];
             passage_title: string;
             /** Format: int32 */
             required_readings: number;

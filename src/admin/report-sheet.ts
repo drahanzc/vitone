@@ -9,6 +9,8 @@ export type AzureWordResponse = NonNullable<ChecklistTargetDetail['azure_word_re
 export type SheetReading = {
   readingNumber: number
   status: SheetStatus
+  /** The student left this example's word out of this reading. */
+  omitted: boolean
   reason: string
   targetIds: string[]
   azureWordResponses: AzureWordResponse[]
@@ -50,6 +52,8 @@ export type ItemRow = {
 }
 
 export type StatusFilter = 'all' | 'error' | 'unresolved' | 'mixed'
+
+export const OMISSION_LABEL = 'Omission'
 
 export const STATUS_LABEL: Record<SheetStatus, string> = {
   CORRECT: 'Correct',
@@ -150,8 +154,9 @@ function collectAzureWordResponses(targetDetails: ChecklistTargetDetail[]): Azur
 }
 
 export function buildFindingRows(
-  data: Pick<AssessmentResultDetails, 'item_summaries' | 'non_perfect_items'> & Partial<Pick<AssessmentResultDetails, 'errors' | 'uncertainties' | 'recovery_decisions'>>,
+  data: Pick<AssessmentResultDetails, 'item_summaries' | 'non_perfect_items'> & Partial<Pick<AssessmentResultDetails, 'errors' | 'uncertainties' | 'recovery_decisions' | 'omissions'>>,
 ): FindingRow[] {
+  const omitted = new Set((data.omissions ?? []).map(omission => `${omission.item_id}:${omission.example_id}:${omission.reading_number}`))
   const labels = itemLabels(data.item_summaries, data.non_perfect_items)
   const findingsByReadingItem = new Map<string, Map<string, string[]>>()
   for (const finding of [...(data.errors ?? []), ...(data.uncertainties ?? [])]) {
@@ -211,6 +216,7 @@ export function buildFindingRows(
       row.readings.push({
         readingNumber: entry.reading_number,
         status: entry.status,
+        omitted: omitted.has(`${summary.item_id}:${entry.example_id}:${entry.reading_number}`),
         reason: resolveExampleReason(entry, targetDetails, findingReasonsByTarget, recoveredByTarget.get(`${summary.reading_index}:${summary.item_id}`) ?? new Map<string, string>()),
         targetIds: entry.target_occurrence_ids,
         azureWordResponses: collectAzureWordResponses(targetDetails),
@@ -289,7 +295,7 @@ export function findingsCsv(rows: FindingRow[], readingNumbers: number[]): strin
     const cells: Array<string | number | null> = [row.itemId, row.itemLabel, row.example, row.line, row.wordId]
     for (const n of readingNumbers) {
       const reading = row.readings.find(entry => entry.readingNumber === n)
-      cells.push(reading ? STATUS_LABEL[reading.status] : '', reading?.reason ?? '')
+      cells.push(reading ? `${STATUS_LABEL[reading.status]}${reading.omitted ? ` (${OMISSION_LABEL})` : ''}` : '', reading?.reason ?? '')
     }
     lines.push(cells.map(csvCell).join(','))
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AssessmentResultDetails } from '../src/admin/admin-api'
-import { buildFindingRows } from '../src/admin/report-sheet'
+import { buildFindingRows, findingsCsv } from '../src/admin/report-sheet'
 
 describe('buildFindingRows', () => {
   test('populates reason from findings or alignment explanation and attaches azure_word_responses', () => {
@@ -83,5 +83,27 @@ describe('buildFindingRows', () => {
 
     expect(rows[1]?.readings[0]?.reason).toBe('Matched two candidate words in Azure transcript.')
     expect(rows[1]?.readings[0]?.azureWordResponses).toEqual([])
+  })
+
+  test('marks an example as an omission only in the reading where its word was left out', () => {
+    const example = (reading_number: number) => ({
+      example_id: 'to', reading_number, human_line_number: 1, source_text: 'to', scope: 'OCCURRENCE' as const,
+      status: 'UNRESOLVED' as const, target_occurrence_ids: ['example:to:1'], reason: 'target_word_alignment_unassessable',
+    })
+    const summary = (reading_index: number) => ({
+      reading_index, item_id: 43, item_label: 'Unstressed function words', correct_examples: 0, error_examples: 0,
+      unresolved_examples: 1, expected_examples: 1, uncertain_examples: 1, details_available: true,
+      uncertainty_affects_band: false, checklist_examples: [example(reading_index)],
+    })
+    const data = {
+      non_perfect_items: [], item_summaries: [summary(1), summary(2)] as AssessmentResultDetails['item_summaries'],
+      omissions: [{ item_id: 43, example_id: 'to', example: 'to', reading_number: 2 }],
+    }
+    const [row] = buildFindingRows(data)
+    expect(row.readings.map(reading => reading.omitted)).toEqual([false, true])
+    expect(findingsCsv([row], [1, 2]).split('\n')[1]).toContain('Unresolved,')
+    expect(findingsCsv([row], [1, 2])).toContain('Unresolved (Omission)')
+    // Older servers send no omissions: nothing is labelled.
+    expect(buildFindingRows({ ...data, omissions: undefined })[0].readings.some(reading => reading.omitted)).toBe(false)
   })
 })

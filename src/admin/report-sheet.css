@@ -64,3 +64,6 @@ thead .sheet-sticky { background: #f2f4f7; z-index: 5; }
 .sheet-azure-response-block small { display: block; margin-bottom: 6px; color: #475467; font-size: 12px; font-weight: 600; }
 .sheet-azure-json { margin: 0; padding: 12px; overflow: auto; max-height: 48vh; border: 1px solid #e4e7ec; border-radius: 10px; background: #f8f9fb; color: #101828; font-size: 12px; line-height: 1.45; }
 .sheet-recovery-raw { margin-left: 6px; border-color: #7a4bb5; color: #5b2f94; }
+
+.sheet-omission { display: block; margin-top: 2px; padding: 0 6px; border: 1px solid #e0a39b; border-radius: 8px; background: #fdecea; color: #a4281b; font-size: 10px; font-weight: 700; line-height: 1.5; }
+.sheet-omission-text { color: #a4281b; }

@@ -1,11 +1,24 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { getFreshCenterSession, loginCenter, readCenterSession, revokeCenterSession, writeCenterSession, type CenterSession } from './admin-api'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { loginCenter, readCenterSession, restoreCenterSession, revokeCenterSession, writeCenterSession, type CenterSession } from './admin-api'
 
 import { CenterAuthContext } from './center-auth-context'
 import { queryClient } from '../query-client'
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<CenterSession | null>(() => readCenterSession())
+  // True until the refresh cookie has been tried, so a reload or a new tab is not sent to the login page first.
+  const [restoring, setRestoring] = useState(() => readCenterSession() === null)
+
+  useEffect(() => {
+    if (!restoring) return
+    let active = true
+    void restoreCenterSession().then(restored => {
+      if (!active) return
+      if (restored) setSession(restored)
+      setRestoring(false)
+    })
+    return () => { active = false }
+  }, [restoring])
 
   const updateSession = useCallback((next: CenterSession | null) => {
     writeCenterSession(next)
@@ -20,20 +33,18 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    if (!session) return
     try {
-      const freshSession = await getFreshCenterSession(session, updateSession)
-      await revokeCenterSession(freshSession, updateSession)
+      await revokeCenterSession()
     } catch {
       // Local credentials must still be cleared if revocation is unavailable.
     } finally {
       updateSession(null)
     }
-  }, [session, updateSession])
+  }, [updateSession])
 
   const value = useMemo(
-    () => ({ session, updateSession, signIn, signOut }),
-    [session, updateSession, signIn, signOut],
+    () => ({ session, restoring, updateSession, signIn, signOut }),
+    [session, restoring, updateSession, signIn, signOut],
   )
 
   return <CenterAuthContext.Provider value={value}>{children}</CenterAuthContext.Provider>

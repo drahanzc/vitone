@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import type { CenterSession } from '../src/admin/admin-api'
 import { fetchAllResultDetails, resultDetailsKey } from '../src/admin/result-details-query'
 
-const session: CenterSession = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000 }
+const session: CenterSession = { accessToken: 'access', expiresAt: Date.now() + 3600_000 }
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 

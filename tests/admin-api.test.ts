@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCalibrationRegeneration, getCalibrationRun, getCalibrationRunPdf, getCalibrationRuns, startCalibrationRegeneration, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, type CenterSession } from '../src/admin/admin-api'
+import { CenterApiError, createAssessmentReportShare, getAssessmentReport, getAssessmentReportShare, getAssessmentResultDetails, getCalibrationRegeneration, getCalibrationRun, getCalibrationRunPdf, getCalibrationRuns, startCalibrationRegeneration, getCenterReportPdf, getLinkAssessments, getLinkedAssessment, getRecoveryAudio, getRecoveryPreflight, getRecoveryPreview, rerunAssessment, retryAssessment, revokeAssessmentReportShare, writeCenterSession, type CenterSession } from '../src/admin/admin-api'
 
-const session: CenterSession = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000 }
+const session: CenterSession = { accessToken: 'access', expiresAt: Date.now() + 3600_000 }
 const originalFetch = globalThis.fetch
 
-afterEach(() => { globalThis.fetch = originalFetch })
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  writeCenterSession(null)
+})
 
 test('reads calibration pages and details with bearer auth, no caching, and encoded inputs', async () => {
   const abort = new AbortController()
@@ -136,7 +139,7 @@ describe('center assessment API', () => {
     globalThis.fetch = (async (input, init) => {
       paths.push(String(input))
       if (String(input).endsWith('/auth/refresh')) {
-        return Response.json({ access_token: 'rerun-access', refresh_token: 'rerun-refresh', expires_in: 3600 })
+        return Response.json({ access_token: 'rerun-access', expires_in: 3600 })
       }
       expect(init?.method).toBe('POST')
       const token = new Headers(init?.headers).get('Authorization')
@@ -294,7 +297,7 @@ describe('center assessment API', () => {
     globalThis.fetch = (async (input, init) => {
       calls++
       if (String(input).endsWith('/auth/refresh')) {
-        return Response.json({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600 })
+        return Response.json({ access_token: 'new-access', expires_in: 3600 })
       }
       const token = new Headers(init?.headers).get('Authorization')
       if (token === 'Bearer access') return new Response(null, { status: 401 })
@@ -353,7 +356,7 @@ describe('center assessment API', () => {
     globalThis.fetch = (async (input, init) => {
       paths.push(String(input))
       if (String(input).endsWith('/auth/refresh')) {
-        return Response.json({ access_token: 'share-access', refresh_token: 'share-refresh', expires_in: 3600 })
+        return Response.json({ access_token: 'share-access', expires_in: 3600 })
       }
       const authorization = new Headers(init?.headers).get('Authorization')
       if (authorization === 'Bearer access') return new Response(null, { status: 401 })

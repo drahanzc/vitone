@@ -852,3 +852,5 @@
 .admin-progress-wrap + * { margin-top: 0; }
 .admin-progress-step:first-child .admin-progress-track::after { content: ""; flex: 1 1 auto; height: 3px; margin-left: -1px; background: #e4e9f1; }
 .admin-progress-step:first-child.is-good .admin-progress-track::after { background: #36bd61; }
+
+.admin-restoring { display: grid; min-height: 100vh; place-items: center; color: #697386; font-size: 14px; }

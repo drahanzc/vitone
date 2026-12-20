@@ -5,9 +5,10 @@ import { useCenterAuth } from './center-auth-context'
 import { AdminSidebar, AdminTopbar } from './AdminLayout'
 
 export function AdminProtectedLayout() {
-  const { session } = useCenterAuth()
+  const { session, restoring } = useCenterAuth()
   const location = useLocation()
-  if (!session) return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />
+  if (!session && restoring) return <div className="admin-restoring" role="status">Restoring your session…</div>
+  if (!session) return <Navigate to="/admin/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
   return <AdminShell />
 }
 

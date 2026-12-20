@@ -824,12 +824,15 @@ export interface components {
         AssessmentUncertaintyDetail: components["schemas"]["AssessmentErrorDetail"] & {
             outcome: components["schemas"]["ResultUncertaintyOutcome"];
         };
+        /**
+         * @description The access token for the response body. The refresh token is delivered separately, as an
+         *     HttpOnly cookie, and is never part of a response body.
+         */
         AuthTokensResponse: {
             access_token: string;
             /** Format: int64 */
             expires_in: number;
             is_new_account: boolean;
-            refresh_token: string;
         };
         /** @description One saved Azure Words[] object with its report-pinned alignment provenance. */
         AzureWordResponse: {
@@ -1064,9 +1067,6 @@ export interface components {
             email: string;
             /** @description Plaintext password sent only over HTTPS; only its Argon2id hash is stored. */
             password: string;
-        };
-        LogoutRequest: {
-            refresh_token: string;
         };
         MeCenter: {
             /** Format: uuid */
@@ -1518,9 +1518,6 @@ export interface components {
             reference_word_id: string;
             /** @description The same interval relative to the original source recording. */
             source_window_100ns: number[];
-        };
-        RefreshRequest: {
-            refresh_token: string;
         };
         RenameCenterRequest: {
             name: string;
@@ -3895,9 +3892,11 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Center access and refresh tokens */
+            /** @description Center access token in the body; the refresh token is set as an HttpOnly cookie */
             200: {
                 headers: {
+                    /** @description HttpOnly refresh-token cookie scoped to /auth */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3927,25 +3926,26 @@ export interface operations {
     logout: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Any non-empty value; required so cross-site requests cannot use the cookie */
+                "X-Requested-With": string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LogoutRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Refresh token revoked */
+            /** @description Refresh token revoked and the cookie cleared; succeeds even when no valid cookie was sent */
             204: {
                 headers: {
+                    /** @description Expired refresh-token cookie */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Center access token required */
-            401: {
+            /** @description Required X-Requested-With header is missing */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3958,27 +3958,37 @@ export interface operations {
     refresh: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Any non-empty value; required so cross-site requests cannot use the cookie */
+                "X-Requested-With": string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Rotated access and refresh tokens */
+            /** @description New access token. The refresh cookie is rotated, except when a concurrent request rotated it moments earlier. */
             200: {
                 headers: {
+                    /** @description Rotated HttpOnly refresh-token cookie scoped to /auth */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["AuthTokensResponse"];
                 };
             };
-            /** @description Refresh token is invalid or expired */
+            /** @description Refresh cookie is missing, invalid, or expired */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Required X-Requested-With header is missing */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

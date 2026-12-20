@@ -5,7 +5,7 @@ import { Icon } from './AdminPrimitives'
 import { HomeIllustration } from '../components/HomeIllustration'
 
 export function AdminLoginPage() {
-  const { session, signIn } = useCenterAuth()
+  const { session, restoring, signIn } = useCenterAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -31,6 +31,8 @@ export function AdminLoginPage() {
       setBusy(false)
     }
   }
+
+  if (restoring) return <div className="admin-restoring" role="status">Restoring your session…</div>
 
   return (
     <main className="admin-login-page">

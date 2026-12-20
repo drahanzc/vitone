@@ -1,11 +1,13 @@
 import { apiUrl, type components } from '../api'
 
-const SESSION_KEY = 'vitone:center-session'
 const REFRESH_BEFORE_EXPIRY_MS = 45_000
+// The refresh token is an HttpOnly cookie the browser sends on its own; scripts can neither read
+// nor store it. Cross-origin requests must opt in, and the header lets the server reject forged
+// cross-site requests (browsers only allow it cross-origin after a CORS preflight).
+const COOKIE_REQUEST: RequestInit = { credentials: 'include', headers: { 'X-Requested-With': 'ape-ui' } }
 
 export type CenterSession = {
   accessToken: string
-  refreshToken: string
   expiresAt: number
 }
 
@@ -63,35 +65,21 @@ async function jsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return await response.json() as T
 }
 
+// The short-lived access token is kept in memory only: never in web storage and never written to
+// disk. A new tab or a reload starts without it and restores it from the refresh cookie.
+let memorySession: CenterSession | null = null
+
 export function readCenterSession(): CenterSession | null {
-  try {
-    const value = sessionStorage.getItem(SESSION_KEY)
-    if (!value) return null
-    const session = JSON.parse(value) as Partial<CenterSession>
-    if (
-      typeof session.accessToken !== 'string'
-      || typeof session.refreshToken !== 'string'
-      || typeof session.expiresAt !== 'number'
-    ) return null
-    return session as CenterSession
-  } catch {
-    return null
-  }
+  return memorySession
 }
 
 export function writeCenterSession(session: CenterSession | null): void {
-  try {
-    if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-    else sessionStorage.removeItem(SESSION_KEY)
-  } catch {
-    // The in-memory session remains available for this tab if storage is blocked.
-  }
+  memorySession = session
 }
 
 function sessionFromTokens(tokens: components['schemas']['AuthTokensResponse']): CenterSession {
   return {
     accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token,
     expiresAt: Date.now() + tokens.expires_in * 1000,
   }
 }
@@ -99,6 +87,7 @@ function sessionFromTokens(tokens: components['schemas']['AuthTokensResponse']):
 export async function loginCenter(email: string, password: string): Promise<CenterSession> {
   const tokens = await jsonRequest<components['schemas']['AuthTokensResponse']>('/auth/login', {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password } satisfies components['schemas']['LoginRequest']),
   })
@@ -107,15 +96,20 @@ export async function loginCenter(email: string, password: string): Promise<Cent
   return session
 }
 
-async function refreshCenterSession(session: CenterSession): Promise<CenterSession> {
+function isFresh(session: CenterSession): boolean {
+  return session.expiresAt > Date.now() + REFRESH_BEFORE_EXPIRY_MS
+}
+
+/** Exchanges the refresh cookie for a new access token. `stale` is the token the caller found expired. */
+async function refreshCenterSession(stale: CenterSession | null): Promise<CenterSession> {
   const stored = readCenterSession()
-  if (stored && stored.refreshToken !== session.refreshToken) return stored
+  // Another request already replaced the token the caller holds.
+  if (stored && stored.accessToken !== stale?.accessToken && isFresh(stored)) return stored
   if (refreshInFlight) return refreshInFlight
 
   const pending = jsonRequest<components['schemas']['AuthTokensResponse']>('/auth/refresh', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: session.refreshToken }),
+    ...COOKIE_REQUEST,
   }).then(sessionFromTokens)
   refreshInFlight = pending
   try {
@@ -127,13 +121,24 @@ async function refreshCenterSession(session: CenterSession): Promise<CenterSessi
   }
 }
 
+/**
+ * Restores a signed-in session from the refresh cookie, for a new tab or a reload.
+ * Resolves to null when there is no valid cookie (or the server cannot be reached).
+ */
+export async function restoreCenterSession(): Promise<CenterSession | null> {
+  try {
+    return await refreshCenterSession(null)
+  } catch {
+    return null
+  }
+}
+
 export async function getFreshCenterSession(
   session: CenterSession,
   onSessionChange: (session: CenterSession | null) => void,
 ): Promise<CenterSession> {
-  const stored = readCenterSession()
-  const current = stored ?? session
-  if (current.expiresAt > Date.now() + REFRESH_BEFORE_EXPIRY_MS) return current
+  const current = readCenterSession() ?? session
+  if (isFresh(current)) return current
   try {
     const refreshed = await refreshCenterSession(current)
     onSessionChange(refreshed)
@@ -403,15 +408,9 @@ export async function getRecoveryPreview(
   return response.blob()
 }
 
-export async function revokeCenterSession(
-  session: CenterSession,
-  onSessionChange: (session: CenterSession | null) => void,
-): Promise<void> {
-  const current = await getFreshCenterSession(session, onSessionChange)
-  await centerRequest<void>('/auth/logout', current, onSessionChange, {
-    method: 'POST',
-    body: JSON.stringify({ refresh_token: current.refreshToken } satisfies components['schemas']['LogoutRequest']),
-  })
+/** Revokes the refresh cookie on the server and clears it. Needs no access token. */
+export async function revokeCenterSession(): Promise<void> {
+  await jsonRequest<void>('/auth/logout', { method: 'POST', ...COOKIE_REQUEST })
 }
 
 export function getCenterProfile(

@@ -9,7 +9,6 @@ import {
   AdminProtectedLayout,
 } from './admin/AdminApp'
 import { AdminComparisonPage } from './admin/AdminComparisonPage'
-import { AdminCalibrationPage } from './admin/AdminCalibrationPage'
 import { AdminAssessmentMonitorPage } from './admin/AdminAssessmentMonitorPage'
 import { AdminMonitorPage } from './admin/AdminMonitorPage'
 import { AssessmentRoute } from './screens/AssessmentFlow'
@@ -39,7 +38,6 @@ export default function App() {
           <Route index element={<AdminDashboardPage />} />
           <Route path="assessments" element={<AdminAssessmentsPage />} />
           <Route path="assessments/:id/comparison" element={<AdminComparisonPage />} />
-          <Route path="calibration" element={<AdminCalibrationPage />} />
           <Route path="monitor" element={<AdminMonitorPage />} />
           <Route path="monitor/:id" element={<AdminAssessmentMonitorPage />} />
           <Route path="assessments/:id/monitor" element={<LegacyAssessmentMonitorRedirect />} />

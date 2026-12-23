@@ -35,8 +35,7 @@ function AdminShell() {
   const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'V'
   const activePage = location.pathname === '/admin/monitor' || location.pathname.startsWith('/admin/monitor/')
     ? 'Monitor'
-    : location.pathname.endsWith('/assessments') ? 'Assessments'
-      : location.pathname.endsWith('/calibration') ? 'Calibration' : 'Dashboard'
+    : location.pathname.endsWith('/assessments') ? 'Assessments' : 'Dashboard'
 
   return (
     <div className="admin-app">
@@ -46,7 +45,6 @@ function AdminShell() {
         displayName={displayName}
         email={profile?.user.email}
         initials={initials}
-        showCalibration={profile?.can_view_calibration === true}
         onSignOut={() => void signOut()}
       />
       <div className="admin-main-area">
